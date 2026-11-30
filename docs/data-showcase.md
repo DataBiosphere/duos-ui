@@ -316,9 +316,9 @@ deployments. A preview shows the showcase's real dataset cards from production, 
    too, because it replaces `apiUrl`. If either names production, the lookup and the signed-in
    pages match, the handoffs open, and a request you start from the page is a real production
    request.
-3. Start one server. Both use port 3000, so do not run them together.
-   - Legacy mode: `pnpm start` (Vite only).
-   - BFF mode: `pnpm run start:server` (the Fastify server with Vite embedded). It needs
+3. Start one server.
+   - Legacy mode: `pnpm start` (Vite only), on port 3000.
+   - BFF mode: `pnpm run start:bff` (the Fastify server with Vite embedded), on port 443. It needs
      `.env.local`; see [DEVNOTES.md](../DEVNOTES.md). Set
      `DUOS_SHOWCASE_API_URL=https://consent.dsde-prod.broadinstitute.org` in that file. The setup
      writes the dev Consent there, and keeps your value when it runs again.

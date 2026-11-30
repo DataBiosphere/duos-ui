@@ -25,8 +25,14 @@
 #        echo "CLOUDSQL_PROXY_USER=$(id -u):$(id -g)" >> .env.local
 #      Docker Desktop for Mac maps file ownership and needs no change.
 #
-# The proxy publishes no host port, so it cannot clash with a consent stack
-# that holds host port 5432. Containers on this compose network can reach it.
+# The proxy publishes port 5432 on the host loopback address only, so a server
+# that runs on the host (`pnpm run start:bff`) can reach it at localhost. For
+# that server, start the proxy alone:
+#   docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d cloudsql-proxy
+# If a consent stack holds host port 5432, set CLOUDSQL_HOST_PORT in .env.local
+# to a free port, then run `DUOS_DB_PORT=<port> pnpm run start:bff`. Do not
+# change DUOS_DB_PORT in .env.local: mode 1 reads it for the bundled database.
+# Containers on this compose network reach the proxy either way.
 #
 # WARNING: the BFF writes its session rows into the SHARED dev database.
 services:
@@ -49,6 +55,9 @@ services:
     # The alpine variant includes a shell and wget, which the healthcheck needs.
     image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:${CLOUDSQL_PROXY_VERSION:-2.14.0}-alpine
     container_name: duos-cloudsql-proxy
+    # Loopback only: the proxy gives unencrypted access to the dev database.
+    ports:
+      - 127.0.0.1:${CLOUDSQL_HOST_PORT:-5432}:5432
     command:
       - --address=0.0.0.0
       - --port=5432

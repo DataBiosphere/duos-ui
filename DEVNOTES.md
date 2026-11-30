@@ -94,7 +94,45 @@ will simulate it for local development.
    cookies, auth callbacks, API proxy) runs alongside the frontend. Reloads via `tsx watch`, which is
    slower than native Vite HMR — use this when you need the server behavior.
 
-   Both modes serve HTTPS from `server.key`/`server.crt` and open the browser automatically.
+   **BFF sign-in with hot reload:**
+
+   ```shell
+   pnpm run start:bff
+   ```
+
+   Runs `start:server` with the settings that a host-run BFF needs, so `.env.local` can stay as
+   docker compose wants it. A change in `src/` reaches the browser as a Vite hot update, and the
+   server does not restart. A change in `server/src/` restarts the server; sessions stay, because
+   Postgres holds them. No build step and no container restart are necessary.
+
+   The script sets these variables unless your shell already exports them. A variable in the
+   environment wins over the same variable in `.env.local`.
+
+   | Variable | Value |
+   |---|---|
+   | `PORT` | `443` |
+   | `DUOS_DB_HOST` | `localhost` |
+   | `DUOS_DB_SSL` | `false` |
+   | `DUOS_OAUTH_REDIRECT_URI` | `https://local.dsde-dev.broadinstitute.org/auth/callback` |
+   | `DUOS_POST_LOGOUT_REDIRECT_URI` | `https://local.dsde-dev.broadinstitute.org/post-logout` |
+
+   The app is at https://local.dsde-dev.broadinstitute.org/, the same address as docker compose.
+   Port 443 lets the server use the portless redirect URIs, which B2C has for every local setup.
+
+   Before you run it:
+
+   1. Set `bffEnabled` to `true` in `public/config.json`. If it is `false`, the server starts in
+      the legacy flow.
+   2. Make sure that port 443 is free. The docker compose `proxy` container uses it, so stop that
+      container first. macOS lets a process without root listen on port 443. Linux does not; there,
+      export `PORT=3000` and the two `:3000` redirect URIs before you run the script.
+   3. Put Postgres on `localhost:5432` with one of the docker compose modes below. Start only the
+      database service, not `app` and `proxy`:
+      - Standalone: `docker compose --env-file .env.local up -d db`
+      - Local `consent` stack: its `sqlproxy` publishes the port already.
+      - Remote dev database: `docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d cloudsql-proxy`
+
+   All three modes serve HTTPS from `server.key`/`server.crt` and open the browser automatically.
 
 ## Running using Docker Compose
 
@@ -172,9 +210,12 @@ Prerequisites, all one-time:
    --write_env true` fetches the user and password from the dev cluster when they are unset.
 
 The overlay sets `DUOS_DB_HOST` to `cloudsql-proxy` and `DUOS_DB_SSL` to `false`; the proxy encrypts the link to Cloud
-SQL itself. The proxy publishes no host port, so it cannot clash with a `consent` stack on host port 5432. Optional
-`GCLOUD_ADC_FILE` and `CLOUDSQL_PROXY_VERSION` override the credentials file and proxy image version; see the header
-of `docker-compose.cloudsql.yaml`.
+SQL itself. The proxy publishes port 5432 on the host loopback address only, so `pnpm run start:bff` can reach it at
+`localhost`. If a `consent` stack holds host port 5432, set `CLOUDSQL_HOST_PORT` in `.env.local` to a free port, then
+run `DUOS_DB_PORT=<port> pnpm run start:bff`. Do not change `DUOS_DB_PORT` in `.env.local`: the standalone mode reads
+it for the bundled database.
+Optional `GCLOUD_ADC_FILE` and `CLOUDSQL_PROXY_VERSION` override the credentials file and proxy image version; see the
+header of `docker-compose.cloudsql.yaml`.
 
 On native Linux Docker, the bind mount keeps the ADC file's host ownership and mode 600, and the proxy image runs as
 UID 65532, so the proxy fails with `open /secrets/adc.json: permission denied`. Run it as your own user instead:
@@ -194,7 +235,7 @@ Visit https://local.dsde-dev.broadinstitute.org/ to see the instance running und
 
 ### Environment variables
 
-The server reads sensitive configuration from `.env.local` in the project root (gitignored). Create this file before running `docker compose up` — `./scripts/render-configs.sh --write_env true` generates it fully populated, including the Azure B2C client secret and consent DB credentials fetched from the dev cluster (see the render-configs notes above). When a value is unset, the script writes the portless HTTPS redirect URI (`https://local.dsde-dev.broadinstitute.org/auth/callback`), which suits docker compose. Values already present in `.env.local` carry forward unchanged, so an existing file keeps whatever it had, including the old `http://...:3000` defaults. Both variants are registered in B2C. If you run `pnpm run start:server`, which serves the BFF on port 3000, set `DUOS_OAUTH_REDIRECT_URI` to `https://local.dsde-dev.broadinstitute.org:3000/auth/callback`. `pnpm start` runs Vite only, has no auth callback, and needs neither. `DUOS_POST_LOGOUT_REDIRECT_URI` (the B2C front-channel logout return URI, `.../post-logout`) follows the same port rule, and B2C requires an exact match against a URI registered on the app registration. When you switch between docker compose and `pnpm run start:server`, update both redirect variables by hand; the script never rewrites a value that is already set. The required variables are:
+The server reads sensitive configuration from `.env.local` in the project root (gitignored). Create this file before running `docker compose up` — `./scripts/render-configs.sh --write_env true` generates it fully populated, including the Azure B2C client secret and consent DB credentials fetched from the dev cluster (see the render-configs notes above). When a value is unset, the script writes the portless HTTPS redirect URI (`https://local.dsde-dev.broadinstitute.org/auth/callback`), which suits docker compose. Values already present in `.env.local` carry forward unchanged, so an existing file keeps whatever it had, including the old `http://...:3000` defaults. Both variants are registered in B2C. If you run `pnpm run start:server`, which serves the BFF on port 3000, set `DUOS_OAUTH_REDIRECT_URI` to `https://local.dsde-dev.broadinstitute.org:3000/auth/callback`. `pnpm start` runs Vite only, has no auth callback, and needs neither. `DUOS_POST_LOGOUT_REDIRECT_URI` (the B2C front-channel logout return URI, `.../post-logout`) follows the same port rule, and B2C requires an exact match against a URI registered on the app registration. When you switch between docker compose and `pnpm run start:server`, update both redirect variables by hand; the script never rewrites a value that is already set. `pnpm run start:bff` removes that step: it serves on port 443, sets the portless variants for its own process, and leaves `.env.local` unchanged. The required variables are:
 
 ```properties
 # Fastify session

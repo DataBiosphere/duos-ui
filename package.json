@@ -7,6 +7,7 @@
     "analyze": "VISUALIZER_PLUGIN=true vite build",
     "start": "vite",
     "start:server": "tsx watch --env-file=.env.local server/src/index.ts",
+    "start:bff": "PORT=${PORT:-443} DUOS_DB_HOST=${DUOS_DB_HOST:-localhost} DUOS_DB_SSL=${DUOS_DB_SSL:-false} DUOS_OAUTH_REDIRECT_URI=${DUOS_OAUTH_REDIRECT_URI:-https://local.dsde-dev.broadinstitute.org/auth/callback} DUOS_POST_LOGOUT_REDIRECT_URI=${DUOS_POST_LOGOUT_REDIRECT_URI:-https://local.dsde-dev.broadinstitute.org/post-logout} pnpm run start:server",
     "build": "vite build && node scripts/write-vite-config-json.mjs && pnpm --filter duos-server build",
     "build:e2e": "DUOS_E2E_SHOWCASES=true pnpm run build",
     "preview": "vite preview",
