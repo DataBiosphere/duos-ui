@@ -31,6 +31,15 @@ CREATE TABLE IF NOT EXISTS user_session_audit (
 CREATE INDEX IF NOT EXISTS idx_session_audit_email ON user_session_audit (user_email);
 CREATE INDEX IF NOT EXISTS idx_session_audit_sid ON user_session_audit (sid_hash);
 
+-- An older copy of this file made these columns timestamp. Convert them as UTC,
+-- as the Consent changesets do. A timestamptz column does not change.
+SET TimeZone = 'UTC';
+ALTER TABLE user_sessions ALTER COLUMN expire TYPE TIMESTAMPTZ;
+ALTER TABLE user_session_audit
+  ALTER COLUMN created_at TYPE TIMESTAMPTZ,
+  ALTER COLUMN ended_at   TYPE TIMESTAMPTZ;
+RESET TimeZone;
+
 CREATE OR REPLACE FUNCTION sync_session_idp() RETURNS trigger AS $$
 BEGIN
   NEW.idp := NEW.sess->>'idp';
