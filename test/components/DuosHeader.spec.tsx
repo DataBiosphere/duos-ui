@@ -565,7 +565,7 @@ describe('DuosHeader', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Keep me')
     })
 
-    it('spaces stacked banners apart without adding space above the first', async () => {
+    it('spaces stacked banners apart on the header navy, without adding space above the first', async () => {
       vi.mocked(NotificationService.getActiveBanners).mockResolvedValue([
         { id: 'banner-7', active: true, message: 'First', level: 'info' },
         { id: 'banner-8', active: true, message: 'Second', level: 'info' },
@@ -577,6 +577,7 @@ describe('DuosHeader', () => {
       const [first, second] = screen.getAllByRole('alert')
       expect(first).toHaveStyle({ marginTop: '0px' })
       expect(second).toHaveStyle({ marginTop: '8px' })
+      expect(first.parentElement).toHaveStyle({ backgroundColor: '#00243c' })
     })
 
     it('skips a feed entry that carries no id, and keeps the rest', async () => {

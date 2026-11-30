@@ -264,7 +264,7 @@ const DuosHeader: React.FC<DuosHeaderProps> = (props) => {
       return null
     }
     return (
-      <Stack spacing={1}>
+      <Stack spacing={1} sx={{ bgcolor: '#00243c' }}>
         {state.notificationData.map(d => (
           <Notification
             notificationData={d}
