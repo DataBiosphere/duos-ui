@@ -1,6 +1,6 @@
 /* oxlint-disable react-refresh/only-export-components */
 import MenuIcon from '@mui/icons-material/Menu'
-import { Box, IconButton } from '@mui/material'
+import { Box, IconButton, Stack } from '@mui/material'
 import Drawer from '@mui/material/Drawer'
 import React, { useEffect, useState } from 'react'
 import { NavigationTabsComponent } from 'src/components/NavigationTabsComponent'
@@ -259,14 +259,21 @@ const DuosHeader: React.FC<DuosHeaderProps> = (props) => {
     dismissBanner(bannerId)
   }
 
-  const makeNotifications = (): React.ReactNode[] => {
-    return state.notificationData.map(d => (
-      <Notification
-        notificationData={d}
-        key={d.id}
-        onDismiss={() => dismissNotification(d.id)}
-      />
-    ))
+  const makeNotifications = (): React.ReactNode => {
+    if (state.notificationData.length === 0) {
+      return null
+    }
+    return (
+      <Stack spacing={1}>
+        {state.notificationData.map(d => (
+          <Notification
+            notificationData={d}
+            key={d.id}
+            onDismiss={() => dismissNotification(d.id)}
+          />
+        ))}
+      </Stack>
+    )
   }
 
   const toggleDrawer = (boolVal: boolean): void => {
