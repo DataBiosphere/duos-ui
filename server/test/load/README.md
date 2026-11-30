@@ -138,9 +138,9 @@ For a scratch database, the required schema is:
 
 ```sql
 CREATE TABLE user_sessions (
-  sid    VARCHAR   NOT NULL COLLATE "default",
-  sess   JSON      NOT NULL,
-  expire TIMESTAMP NOT NULL,
+  sid    VARCHAR     NOT NULL COLLATE "default",
+  sess   JSON        NOT NULL,
+  expire TIMESTAMPTZ NOT NULL,
   idp    VARCHAR(16),
   CONSTRAINT session_pkey PRIMARY KEY (sid)
 );
