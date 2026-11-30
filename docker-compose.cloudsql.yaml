@@ -1,4 +1,4 @@
-# Mode 3 (example) — against the REMOTE dev consent database, through a Cloud
+# Remote dev database method (example) — against the REMOTE dev consent database, through a Cloud
 # SQL Auth Proxy container that runs inside this compose stack.
 #
 # Use it with the base file only. Passing explicit -f files opts out of the
@@ -31,7 +31,7 @@
 #   docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d cloudsql-proxy
 # If a consent stack holds host port 5432, set CLOUDSQL_HOST_PORT in .env.local
 # to a free port, then run `DUOS_DB_PORT=<port> pnpm run start:bff`. Do not
-# change DUOS_DB_PORT in .env.local: mode 1 reads it for the bundled database.
+# change DUOS_DB_PORT in .env.local: the bundled Postgres method reads it.
 # Containers on this compose network reach the proxy either way.
 #
 # WARNING: the BFF writes its session rows into the SHARED dev database.

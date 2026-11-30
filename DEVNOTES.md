@@ -72,7 +72,12 @@ will simulate it for local development.
 
 5. Make sure that `site.conf` is in the project root. `docker compose` mounts it into the httpd proxy. The `--write_site_conf true` option in step 3 renders it from the [terra-helmfile duos chart template](https://github.com/broadinstitute/terra-helmfile/blob/master/charts/duos/templates/_site.conf.tpl), so the local proxy sends the same security headers as the deployed one. The option needs read access to `broadinstitute/terra-helmfile`, with either git HTTPS credentials or a GitHub SSH key. The script tries HTTPS first, then SSH. When the template changes, run `./scripts/render-site-conf.sh` to render `site.conf` again. This script does not need the VPN. Do not copy `site.conf` from a bucket or edit it by hand, because that copy drifts from the deployed config.
 
-6. Start the development server. There are two modes:
+6. Start the development server. Choose the command for your task:
+
+   | Task | Command |
+   |---|---|
+   | UI work that does not need the server | `pnpm start` |
+   | Work that needs the BFF (sessions, cookies, sign-in, the API proxy) | `pnpm run start:bff`. See [Run with the BFF enabled](#run-with-the-bff-enabled). |
 
    **Frontend only (default — fastest HMR):**
 
@@ -82,59 +87,91 @@ will simulate it for local development.
 
    Runs Vite's standalone dev server on port 3000 with native hot-module reloading. Use this for
    day-to-day UI work. The Fastify server is not involved, so sessions, cookies, auth callbacks, and
-   the API proxy are not exercised.
+   the API proxy are not exercised. It serves HTTPS from `server.key`/`server.crt` and opens the
+   browser automatically.
 
-   **Full stack (Fastify + Vite middleware):**
+## Run with the BFF enabled
+
+There are four methods. **Use them in this order of preference.**
+
+| Order | Method | Command | After a code change | Database |
+|---|---|---|---|---|
+| **1 — Preferred** | [The BFF on the host, with hot reload](#method-1-preferred-the-bff-on-the-host-with-hot-reload) | `pnpm run start:bff` | **Nothing. The browser updates immediately.** | One database service from method 2, 3, or 4 |
+| 2 | [Docker compose with a local Consent stack](#method-2-docker-compose-with-a-local-consent-stack) | `docker compose` with `docker-compose.consent.yaml` | Build the image and restart the containers | The Postgres of the local Consent stack |
+| 3 | [Docker compose with the bundled Postgres](#method-3-docker-compose-with-the-bundled-postgres) | `docker compose` with no `-f` option | Build the image and restart the containers | A bundled Postgres that loads a Consent dump |
+| 4 — Last | [Docker compose with the remote dev database](#method-4-docker-compose-with-the-remote-dev-database) | `docker compose` with `docker-compose.cloudsql.yaml` | Build the image and restart the containers | The **shared** dev database |
+
+> **Use method 1 for daily work.** It is the only method that shows a code change without a build.
+> Methods 2, 3, and 4 run the `duos:latest` image with `NODE_ENV=production` behind the httpd proxy, as a
+> deployment does. Use them only when you must test the container, the proxy, or the production build.
+
+Each subsection gives the full command. The app is at https://local.dsde-dev.broadinstitute.org/ in every
+method. The one exception is method 1 on Linux, which uses port 3000.
+
+### Method 1 (preferred): the BFF on the host with hot reload
+
+```shell
+pnpm run start:bff
+```
+
+The Fastify server runs on the host with Vite's HMR middleware embedded. A change in `src/` reaches
+the browser as a Vite hot update, and the server does not restart. A change in `server/src/`
+restarts the server; sessions stay, because Postgres holds them. No build step and no container
+restart are necessary.
+
+`start:bff` runs `pnpm run start:server` (`tsx watch` on `server/src/index.ts`) with the settings
+that a host-run BFF needs, so `.env.local` can stay as docker compose wants it. The script sets
+these variables unless your shell already exports them. A variable in the environment wins over the
+same variable in `.env.local`.
+
+| Variable | Value |
+|---|---|
+| `PORT` | `443` |
+| `DUOS_DB_HOST` | `localhost` |
+| `DUOS_DB_SSL` | `false` |
+| `DUOS_OAUTH_REDIRECT_URI` | `https://local.dsde-dev.broadinstitute.org/auth/callback` |
+| `DUOS_POST_LOGOUT_REDIRECT_URI` | `https://local.dsde-dev.broadinstitute.org/post-logout` |
+
+Port 443 lets the server use the portless redirect URIs, which B2C has for every local setup. The
+server serves HTTPS from `server.key`/`server.crt` and opens the browser automatically.
+
+Before you run it:
+
+1. Set `bffEnabled` to `true` in `public/config.json`. If it is `false`, the server starts in
+   the legacy flow.
+2. Make sure that port 443 is free. The docker compose `proxy` container uses it, so stop that
+   container first. macOS lets a process without root listen on port 443. Linux does not; there,
+   export `PORT=3000` and the two `:3000` redirect URIs before you run the script.
+3. Put Postgres on `localhost:5432`. This method has no database of its own. Start only the
+   database service of one docker compose method, not `app` and `proxy`. Use this order of
+   preference:
+
+   | Order | Database | Command | Before you start it |
+   |---|---|---|---|
+   | 1 | Local Consent stack | Start the `consent` compose stack. Its `sqlproxy` publishes the port already. | Set the `DUOS_DB_*` values from [method 2](#method-2-docker-compose-with-a-local-consent-stack). |
+   | 2 | Bundled Postgres | `docker compose --env-file .env.local up -d db` | Put the dump from [method 3](#method-3-docker-compose-with-the-bundled-postgres) in place. |
+   | 3 | Remote dev database | `docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d cloudsql-proxy` | Do the prerequisites from [method 4](#method-4-docker-compose-with-the-remote-dev-database). |
+
+   > **WARNING:** with the remote dev database, the BFF writes `user_sessions` rows into the
+   > **shared dev database**, as method 4 does.
+
+   For the remote dev database, connect to the non-split Broad VPN first. Then make sure that the
+   proxy is up before you sign in:
 
    ```shell
-   pnpm run start:server
+   docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml ps cloudsql-proxy
    ```
 
-   Boots the Fastify server (port 3000) with Vite's HMR middleware embedded, so server code (sessions,
-   cookies, auth callbacks, API proxy) runs alongside the frontend. Reloads via `tsx watch`, which is
-   slower than native Vite HMR — use this when you need the server behavior.
+   The status must show `healthy`, not `Restarting`. The server starts without a
+   database, so a proxy that is down shows only at sign-in, as `ECONNREFUSED` on port 5432. The
+   usual cause is a wrong `CLOUDSQL_INSTANCE` value. To find the cause, replace `ps` with `logs`
+   in the command above.
 
-   **BFF sign-in with hot reload:**
+`pnpm run start:server` is the script below `start:bff`. It serves on port 3000 and takes every
+value from `.env.local`. With `bffEnabled` set to `true`, it needs `DUOS_DB_HOST` there. For the
+redirect variables, see [Environment variables](#environment-variables).
 
-   ```shell
-   pnpm run start:bff
-   ```
-
-   Runs `start:server` with the settings that a host-run BFF needs, so `.env.local` can stay as
-   docker compose wants it. A change in `src/` reaches the browser as a Vite hot update, and the
-   server does not restart. A change in `server/src/` restarts the server; sessions stay, because
-   Postgres holds them. No build step and no container restart are necessary.
-
-   The script sets these variables unless your shell already exports them. A variable in the
-   environment wins over the same variable in `.env.local`.
-
-   | Variable | Value |
-   |---|---|
-   | `PORT` | `443` |
-   | `DUOS_DB_HOST` | `localhost` |
-   | `DUOS_DB_SSL` | `false` |
-   | `DUOS_OAUTH_REDIRECT_URI` | `https://local.dsde-dev.broadinstitute.org/auth/callback` |
-   | `DUOS_POST_LOGOUT_REDIRECT_URI` | `https://local.dsde-dev.broadinstitute.org/post-logout` |
-
-   The app is at https://local.dsde-dev.broadinstitute.org/, the same address as docker compose.
-   Port 443 lets the server use the portless redirect URIs, which B2C has for every local setup.
-
-   Before you run it:
-
-   1. Set `bffEnabled` to `true` in `public/config.json`. If it is `false`, the server starts in
-      the legacy flow.
-   2. Make sure that port 443 is free. The docker compose `proxy` container uses it, so stop that
-      container first. macOS lets a process without root listen on port 443. Linux does not; there,
-      export `PORT=3000` and the two `:3000` redirect URIs before you run the script.
-   3. Put Postgres on `localhost:5432` with one of the docker compose modes below. Start only the
-      database service, not `app` and `proxy`:
-      - Standalone: `docker compose --env-file .env.local up -d db`
-      - Local `consent` stack: its `sqlproxy` publishes the port already.
-      - Remote dev database: `docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d cloudsql-proxy`
-
-   All three modes serve HTTPS from `server.key`/`server.crt` and open the browser automatically.
-
-## Running using Docker Compose
+### Docker compose: setup for methods 2, 3, and 4
 
 Update your local `docker-compose.yaml` file to mount the preferred `config.json` file in app volumes. Remember to set
 the `env` value appropriately, for example, `dev`. Certain features are available only in specific environments. Setting
@@ -151,20 +188,55 @@ Build:
 docker build . -t duos --platform linux/amd64
 ```
 
-Run — there are three modes, split across four compose files (`docker-compose.yaml` is the shared base; the
-`docker-compose.override.yaml`, `docker-compose.consent.yaml` and `docker-compose.cloudsql.yaml` files each add the
-bits specific to one mode):
+The `app` service runs the `duos:latest` image. After each code change, run the build command again. Then run the
+`docker compose ... up -d` command of your method again; Compose makes the `app` container again from the new image.
 
-**Standalone (bundled Postgres stands in for the consent DB):**
+The three methods are split across four compose files (`docker-compose.yaml` is the shared base; the
+`docker-compose.consent.yaml`, `docker-compose.override.yaml` and `docker-compose.cloudsql.yaml` files each add the
+bits specific to one method).
+
+`--env-file .env.local` is required in every method — the `${VAR:?...}` placeholders in these compose files are resolved
+by Compose's own YAML interpolation, which only reads a file literally named `.env` by default, and that name is
+reserved for real secrets (see `.gitignore`).
+
+### Method 2: docker compose with a local Consent stack
+
+```shell
+docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.consent.yaml up -d
+```
+
+DUOS shares the database with Consent instead of using its own bundled Postgres.
+
+Real deployments run the BFF's `user_sessions` table in the same Postgres consent already uses, not a separate database — the `consent` schema's default role (`consent`) resolves unqualified table names (like `user_sessions`) to the `consent` schema automatically via Postgres's `"$user"` search_path convention, so no extra config is needed to point this app's BFF at a local `consent` compose checkout's database instead of the bundled one:
+
+1. Start (or leave running) `consent`'s own compose stack — its `sqlproxy` service already publishes Postgres on host port 5432.
+2. In this repo's `.env.local`, set:
+   ```properties
+   DUOS_DB_NAME=consent
+   DUOS_DB_USER=consent
+   DUOS_DB_PASSWORD=            # must match consent's sqlproxy password
+   ```
+   `docker-compose.consent.yaml` already defaults `DUOS_DB_HOST` to `host.docker.internal`; only set it in `.env.local` if you need something else.
+3. Run the command above with both compose files. Passing explicit `-f` files opts out of the automatic
+   `docker-compose.override.yaml` merge, so the bundled `db` service is never defined and can't fight consent's
+   `sqlproxy` for host port 5432.
+
+`host.docker.internal` resolves out of the box on Docker Desktop (Mac/Windows); `docker-compose.consent.yaml` also
+sets `extra_hosts` so it resolves on native Linux Docker too.
+
+consent's own `app` service also publishes host port 8080, which would otherwise collide with this repo's `app`. To avoid that, this repo's `app` publishes to `DUOS_HOST_PORT` (`18080` by default) instead of `8080` — only the host-side port changes; the container still listens on `PORT` internally, so `proxy`'s routing to `app:8080` is unaffected. You shouldn't need to hit `app` directly at all (go through `proxy` at https://local.dsde-dev.broadinstitute.org/), but `curl localhost:18080/health` works if you want to bypass the proxy. Override `DUOS_HOST_PORT` in `.env.local` if `18080` is also taken.
+
+### Method 3: docker compose with the bundled Postgres
 
 ```shell
 docker compose --env-file .env.local up -d
 ```
 
-Compose automatically merges in `docker-compose.override.yaml` whenever it's present alongside `docker-compose.yaml`
-and no `-f` flags are given, which is what adds the bundled `db` service here.
+A bundled Postgres stands in for the consent DB. Compose automatically merges in `docker-compose.override.yaml`
+whenever it's present alongside `docker-compose.yaml` and no `-f` flags are given, which is what adds the bundled `db`
+service here.
 
-Standalone mode requires a consent database dump (which includes the BFF `user_sessions` table) at
+This method requires a consent database dump (which includes the BFF `user_sessions` table) at
 `config/consentdb.sql` before first start — the file is gitignored and nothing provisions it automatically. If it's
 missing, Docker silently creates a directory at that path and the stack comes up green with an *empty* database;
 the first session write then fails with "relation user_sessions does not exist".
@@ -172,26 +244,18 @@ the first session write then fails with "relation user_sessions does not exist".
 The bundled `db` service runs `postgres:18.7-alpine`. Consent's `scripts/export-db.sh` makes the dump with the
 `pg_dump` 18 client. Postgres 16 cannot load that dump, because the dump sets `transaction_timeout`.
 
-**Against a local `consent` compose stack instead** (see below for the full walkthrough):
-
-First, ensure that the consent stack is up and running separately, then run this repo's stack with the consent overlay.
-DUOS will share the database with consent instead of using its own bundled Postgres
-
-```shell
-docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.consent.yaml up -d
-```
-
-Passing explicit `-f` files opts out of the automatic `docker-compose.override.yaml` merge, so the bundled `db`
-service is never defined and can't fight consent's `sqlproxy` for host port 5432.
-
-**Against the remote dev consent database** (through a Cloud SQL Auth Proxy container):
+### Method 4: docker compose with the remote dev database
 
 ```shell
 docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d
 ```
 
-> **WARNING:** this mode writes the BFF's `user_sessions` rows into the **shared dev database** that the deployed dev
+The BFF reaches the remote dev consent database through a Cloud SQL Auth Proxy container.
+
+> **WARNING:** this method writes the BFF's `user_sessions` rows into the **shared dev database** that the deployed dev
 > environment uses. Do not use it for destructive experiments.
+
+Connect to the non-split Broad VPN each time, before you start the proxy.
 
 Prerequisites, all one-time:
 
@@ -212,7 +276,7 @@ Prerequisites, all one-time:
 The overlay sets `DUOS_DB_HOST` to `cloudsql-proxy` and `DUOS_DB_SSL` to `false`; the proxy encrypts the link to Cloud
 SQL itself. The proxy publishes port 5432 on the host loopback address only, so `pnpm run start:bff` can reach it at
 `localhost`. If a `consent` stack holds host port 5432, set `CLOUDSQL_HOST_PORT` in `.env.local` to a free port, then
-run `DUOS_DB_PORT=<port> pnpm run start:bff`. Do not change `DUOS_DB_PORT` in `.env.local`: the standalone mode reads
+run `DUOS_DB_PORT=<port> pnpm run start:bff`. Do not change `DUOS_DB_PORT` in `.env.local`: method 3 reads
 it for the bundled database.
 Optional `GCLOUD_ADC_FILE` and `CLOUDSQL_PROXY_VERSION` override the credentials file and proxy image version; see the
 header of `docker-compose.cloudsql.yaml`.
@@ -227,12 +291,6 @@ echo "CLOUDSQL_PROXY_USER=$(id -u):$(id -g)" >> .env.local
 Docker Desktop for Mac maps file ownership and needs no change. `render-configs.sh --write_env true` copies every
 variable it does not manage, these included, unchanged when it regenerates `.env.local`.
 
-`--env-file .env.local` is required in every mode — the `${VAR:?...}` placeholders in these compose files are resolved
-by Compose's own YAML interpolation, which only reads a file literally named `.env` by default, and that name is
-reserved for real secrets (see `.gitignore`).
-
-Visit https://local.dsde-dev.broadinstitute.org/ to see the instance running under docker.
-
 ### Environment variables
 
 The server reads sensitive configuration from `.env.local` in the project root (gitignored). Create this file before running `docker compose up` — `./scripts/render-configs.sh --write_env true` generates it fully populated, including the Azure B2C client secret and consent DB credentials fetched from the dev cluster (see the render-configs notes above). When a value is unset, the script writes the portless HTTPS redirect URI (`https://local.dsde-dev.broadinstitute.org/auth/callback`), which suits docker compose. Values already present in `.env.local` carry forward unchanged, so an existing file keeps whatever it had, including the old `http://...:3000` defaults. Both variants are registered in B2C. If you run `pnpm run start:server`, which serves the BFF on port 3000, set `DUOS_OAUTH_REDIRECT_URI` to `https://local.dsde-dev.broadinstitute.org:3000/auth/callback`. `pnpm start` runs Vite only, has no auth callback, and needs neither. `DUOS_POST_LOGOUT_REDIRECT_URI` (the B2C front-channel logout return URI, `.../post-logout`) follows the same port rule, and B2C requires an exact match against a URI registered on the app registration. When you switch between docker compose and `pnpm run start:server`, update both redirect variables by hand; the script never rewrites a value that is already set. `pnpm run start:bff` removes that step: it serves on port 443, sets the portless variants for its own process, and leaves `.env.local` unchanged. The required variables are:
@@ -243,10 +301,10 @@ DUOS_SESSION_SECRET=          # random base64 string, e.g.: openssl rand -base64
 DUOS_SESSION_MAX_AGE_MS=      # cookie max-age in milliseconds (default: 28800000 = 8 hours)
 
 # PostgreSQL connection
-# DUOS_DB_HOST is not listed here — it's supplied by whichever compose overlay
-# you run with (see the three modes above). Only docker-compose.consent.yaml
-# honors a value set here; the standalone and Cloud SQL overlays set a fixed
-# hostname (db / cloudsql-proxy) that wins over .env.local.
+# DUOS_DB_HOST is not listed here — it's supplied by whichever method you run
+# (see the four methods above). Only docker-compose.consent.yaml honors a value
+# set here; the bundled Postgres and Cloud SQL overlays set a fixed hostname
+# (db / cloudsql-proxy) that wins over .env.local, and start:bff sets localhost.
 DUOS_DB_NAME=                 # database name
 DUOS_DB_PORT=5432             # defaults to 5432 if omitted
 DUOS_DB_USER=                 # database user
@@ -254,29 +312,6 @@ DUOS_DB_PASSWORD=             # database password
 ```
 
 `NODE_ENV`, `PORT`, and `FASTIFY_LOG_LEVEL` can be overridden at the shell level when running `docker compose up` but have sensible defaults and do not need to be in `.env.local`.
-
-### Pointing at a local `consent` compose stack instead of the bundled Postgres
-
-Real deployments run the BFF's `user_sessions` table in the same Postgres consent already uses, not a separate database — the `consent` schema's default role (`consent`) resolves unqualified table names (like `user_sessions`) to the `consent` schema automatically via Postgres's `"$user"` search_path convention, so no extra config is needed to point this app's BFF at a local `consent` compose checkout's database instead of the bundled one:
-
-1. Start (or leave running) `consent`'s own compose stack — its `sqlproxy` service already publishes Postgres on host port 5432.
-2. In this repo's `.env.local`, set:
-   ```properties
-   DUOS_DB_NAME=consent
-   DUOS_DB_USER=consent
-   DUOS_DB_PASSWORD=            # must match consent's sqlproxy password
-   ```
-   `docker-compose.consent.yaml` already defaults `DUOS_DB_HOST` to `host.docker.internal`; only set it in `.env.local` if you need something else.
-3. Run with both compose files, so the bundled `db` service (which would otherwise also try to claim host port 5432)
-   is never defined:
-   ```shell
-   docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.consent.yaml up -d
-   ```
-
-`host.docker.internal` resolves out of the box on Docker Desktop (Mac/Windows); `docker-compose.consent.yaml` also
-sets `extra_hosts` so it resolves on native Linux Docker too.
-
-consent's own `app` service also publishes host port 8080, which would otherwise collide with this repo's `app`. To avoid that, this repo's `app` publishes to `DUOS_HOST_PORT` (`18080` by default) instead of `8080` — only the host-side port changes; the container still listens on `PORT` internally, so `proxy`'s routing to `app:8080` is unaffected. You shouldn't need to hit `app` directly at all (go through `proxy` at https://local.dsde-dev.broadinstitute.org/), but `curl localhost:18080/health` works if you want to bypass the proxy. Override `DUOS_HOST_PORT` in `.env.local` if `18080` is also taken.
 
 # Testing
 
