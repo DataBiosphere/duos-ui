@@ -2,6 +2,8 @@
 --   changelog-consent-2026-06-16-bff-01-user-sessions.xml
 --   changelog-consent-2026-06-16-bff-02-user-session-audit.xml
 --   changelog-consent-2026-11-05-bff-session-audit-rotation.xml
+--   changelog-consent-2026-11-30-timestamptz-user-sessions.xml
+--   changelog-consent-2026-11-30-timestamptz-user-session-audit.xml
 -- Keep the schema in sync. Scheduled cleanup (pg_cron) is omitted; the session
 -- store excludes expired rows when reading. The audit table and its triggers
 -- are included because sign-in, rotation and logout write to them.
@@ -9,7 +11,7 @@
 CREATE TABLE IF NOT EXISTS user_sessions (
   sid    VARCHAR   NOT NULL COLLATE "default",
   sess   JSON      NOT NULL,
-  expire TIMESTAMP NOT NULL,
+  expire TIMESTAMPTZ NOT NULL,
   idp    VARCHAR(16),
   CONSTRAINT session_pkey PRIMARY KEY (sid)
 );
@@ -21,8 +23,8 @@ CREATE TABLE IF NOT EXISTS user_session_audit (
   sid_hash   VARCHAR(64)  NOT NULL,
   user_email VARCHAR(255),
   idp        VARCHAR(16),
-  created_at TIMESTAMP    NOT NULL DEFAULT NOW(),
-  ended_at   TIMESTAMP,
+  created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  ended_at   TIMESTAMPTZ,
   end_reason VARCHAR(16)
 );
 
