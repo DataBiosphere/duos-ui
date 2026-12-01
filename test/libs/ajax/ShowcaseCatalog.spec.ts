@@ -137,6 +137,17 @@ describe('ShowcaseCatalog', () => {
       expect(ErrorReporter.report).not.toHaveBeenCalled()
     })
 
+    it('carries a 403 without reporting it: a user without a lookup role is not a failure', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ message: 'Forbidden' }, { status: 403 }))
+
+      const error = await lookupShowcaseDatasets(IDENTIFIERS).catch((e: unknown) => e) as ShowcaseLookupError
+
+      expect(error.reason).toBe('http')
+      expect(error.status).toBe(403)
+      await settle()
+      expect(ErrorReporter.report).not.toHaveBeenCalled()
+    })
+
     it('reports any other failed status, and carries it', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ message: 'down' }, { status: 503 }))
 

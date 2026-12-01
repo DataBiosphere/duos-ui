@@ -150,6 +150,21 @@ test.describe('the latest data releases shelf (S3.3)', () => {
   })
 })
 
+// DT-4565. A signed-in user without a role the lookup allows gets 403 on every lookup.
+test('a user the lookup refuses sees no dataset shelves and no load error', async ({ page }) => {
+  await page.route(url => url.pathname.endsWith('/api/showcase/datasets'), async (route: Route) => {
+    if (route.request().method() === 'OPTIONS') return answerPreflight(route)
+    return route.fulfill({ status: 403, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify({ message: 'Forbidden' }) })
+  })
+  const refused = page.waitForResponse(response => response.url().endsWith('/api/showcase/datasets') && response.status() === 403)
+  await page.goto(`/showcase/${E2E_PARTNER.key}`)
+  await refused
+  await expect(page.locator('#featured-tools')).toBeVisible()
+  await expect(page.locator('#latest-data-releases')).toHaveCount(0)
+  await expect(page.locator('#open-access-datasets')).toHaveCount(0)
+  await expect(page.getByText('These datasets can\'t be loaded right now.')).toHaveCount(0)
+})
+
 test.describe('the open access datasets shelf (S3.3)', () => {
   test('shows the curated open dataset, linked straight to its provider', async ({ page }) => {
     const openCohort = { identifier: 'DUOS-000902', title: 'Synthetic Open Cohort', accessManagement: 'open', dacName: null, consentCodes: ['GRU'], participantCount: null, availableDate: '2026-09-01', accessUrl: 'https://example.org/open-cohort' }

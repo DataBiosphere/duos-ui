@@ -18,7 +18,7 @@ import type {
  * Showcase catalog lookups as the signed-in user (DT-4565): Consent's `POST /api/showcase/datasets`
  * through `fetchAdapter`, like any other `/api` call. In BFF mode the adapter sends the session
  * cookie and CSRF token instead of the bearer header; in either mode a 401 signs the user out.
- * A 400 and a 429 are expected answers here (the rate limit is one budget per user across `api/`,
+ * A 400, a 403 and a 429 are expected answers here (the rate limit is one budget per user across `api/`,
  * and a page makes one lookup per shelf), so the adapter leaves them unreported.
  */
 
@@ -41,8 +41,9 @@ const RESPONSE_SCHEMAS = {
 
 const LOOKUP_PATH = '/api/showcase/datasets'
 
-/** Statuses the page shows as an answer, not as a failure to report. */
-const EXPECTED_ERROR_STATUSES: readonly number[] = [400, 429]
+/** Statuses the page shows as an answer, not as a failure to report. A 403 is a signed-in user
+ * without a role the lookup allows, such as a signing official who is not also a researcher. */
+const EXPECTED_ERROR_STATUSES: readonly number[] = [400, 403, 429]
 
 export type ShowcaseLookupFailure = 'network' | 'http' | 'invalid_response'
 

@@ -111,6 +111,14 @@ const rebuildEditorial = (items: readonly string[], response: IdentifiersRespons
 const asLookupError = (error: unknown): ShowcaseLookupError =>
   error instanceof ShowcaseLookupError ? error : new ShowcaseLookupError('network', 'Showcase lookup failed', { cause: error })
 
+/**
+ * A 403 says this user has no role the lookup allows (DT-4565), and a retry can't change that. A
+ * dataset shelf then has no datasets, so it is left out, with no retry and no link to it. The
+ * hero keeps the error, which leaves its counts out.
+ */
+const settledFailure = (id: string, error: ShowcaseLookupError): RawState =>
+  error.status === 403 && id !== STATS_ID ? { status: 'ready', data: { datasets: [] } } : { status: 'error', error }
+
 /** With `enabled` false the plan is empty: no requests, no shelf states and no hero state, so the
  * page renders its layout only (DT-4565). */
 export function useShowcaseLookups(
@@ -137,7 +145,7 @@ export function useShowcaseLookups(
     }
     settle({ status: 'loading' })
     lookupShowcaseDatasets(request as never, controller.signal)
-      .then(data => settle({ status: 'ready', data }), (error: unknown) => settle({ status: 'error', error: asLookupError(error) }))
+      .then(data => settle({ status: 'ready', data }), (error: unknown) => settle(settledFailure(id, asLookupError(error))))
   }, [])
 
   useEffect(() => {
