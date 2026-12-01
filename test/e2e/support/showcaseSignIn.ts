@@ -1,4 +1,5 @@
 import type { Page, Route, TestInfo } from '@playwright/test'
+import { UNAUTHENTICATED_PATHS } from '../../../server/src/proxy/unauthenticatedPaths'
 import { MOCK_AUTHENTICATED_LOOKUP_PATH } from '../mocks/settings'
 import { answerLookup } from '../mocks/showcaseLookup'
 import { signInThroughMock } from './mockProvider'
@@ -10,8 +11,9 @@ import { signInThroughMock } from './mockProvider'
  *   lookup to the mock Consent, which answers it after its token check.
  * - `legacy`: this project has no identity provider, and its `apiUrl` is dev Consent. So the page
  *   starts with a stored legacy session (`OidcUser` and `CurrentUser` in localStorage), and this
- *   page answers every `apiUrl` request itself: the lookup from the mock catalog, `/api/user/me`
- *   from the stored user, and anything else with a 404. A real Consent would reject the token, and
+ *   page answers every `apiUrl` request itself: a 401 without the stored token (except Consent's
+ *   public paths), else the lookup
+ *   from the mock catalog, `/api/user/me` from the stored user, and anything else with a 404. A real Consent would reject the token, and
  *   the client signs out on a 401.
  */
 
@@ -23,6 +25,10 @@ const LEGACY_USER = {
 }
 
 const ONE_HOUR_SECONDS = 3600
+
+/** Seeded as the stored user's `id_token`, which `Token.getToken()` sends when there is no
+ * `idp_access_token`. The stub answers only this exact bearer token. */
+const LEGACY_TOKEN = 'legacy-e2e-token'
 
 export const isLegacy = (testInfo: TestInfo): boolean => testInfo.project.name === 'legacy'
 
@@ -47,6 +53,10 @@ async function answerLegacyApi(route: Route): Promise<void> {
   const { pathname } = new URL(request.url())
   const json = async (status: number, body: unknown) =>
     route.fulfill({ status, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify(body) })
+  // As Consent would: an /api path without the session's token is a 401, and the client signs out.
+  // Consent's public paths, such as /oauth2/configuration, take no token.
+  const tokenNeeded = !UNAUTHENTICATED_PATHS.has(pathname)
+  if (tokenNeeded && await request.headerValue('authorization') !== `Bearer ${LEGACY_TOKEN}`) return json(401, { message: 'Unauthorized' })
   if (request.method() === 'POST' && pathname === MOCK_AUTHENTICATED_LOOKUP_PATH) {
     const { status, body } = await answerLookup(request.postData() ?? '').catch(() => ({ status: 400, body: { message: 'bad lookup' } }))
     return json(status, body)
@@ -60,10 +70,10 @@ async function signInLegacy(page: Page): Promise<void> {
   const apiOrigin = new URL(apiUrl).origin
   // Registered first, so a spec's own stubs, registered later, still win.
   await page.route(url => url.origin === apiOrigin, answerLegacyApi)
-  await page.addInitScript(({ user, exp }) => {
-    localStorage.setItem('OidcUser', JSON.stringify({ access_token: 'legacy-e2e-token', token_type: 'Bearer', profile: { exp } }))
+  await page.addInitScript(({ user, token, exp }) => {
+    localStorage.setItem('OidcUser', JSON.stringify({ id_token: token, token_type: 'Bearer', profile: { exp } }))
     localStorage.setItem('CurrentUser', JSON.stringify(user))
-  }, { user: LEGACY_USER, exp: Math.floor(Date.now() / 1000) + ONE_HOUR_SECONDS })
+  }, { user: LEGACY_USER, token: LEGACY_TOKEN, exp: Math.floor(Date.now() / 1000) + ONE_HOUR_SECONDS })
 }
 
 export async function signInForShowcase(page: Page, testInfo: TestInfo): Promise<void> {
