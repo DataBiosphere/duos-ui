@@ -137,15 +137,30 @@ describe('ShowcaseCatalog', () => {
       expect(ErrorReporter.report).not.toHaveBeenCalled()
     })
 
-    it('carries a 403 without reporting it: a user without a lookup role is not a failure', async () => {
-      fetchMock.mockResolvedValue(jsonResponse({ message: 'Forbidden' }, { status: 403 }))
+    // Consent's @RolesAllowed refusal, through its ForbiddenExceptionMapper.
+    it('treats Consent\'s role refusal as forbidden, and does not report it', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ message: 'Forbidden', code: 403 }, { status: 403 }))
+
+      const error = await lookupShowcaseDatasets(IDENTIFIERS).catch((e: unknown) => e) as ShowcaseLookupError
+
+      expect(error.reason).toBe('forbidden')
+      expect(error.status).toBe(403)
+      await settle()
+      expect(ErrorReporter.report).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a CSRF rejection', jsonResponse({ error: 'csrf_validation_failed' }, { status: 403 })],
+      ['another Consent refusal', jsonResponse({ message: 'User does not have permission', code: 403 }, { status: 403 })],
+      ['a page that is not JSON', new Response('<html>Forbidden</html>', { status: 403, headers: { 'content-type': 'text/html' } })],
+    ])('keeps %s as an http error, and reports it once', async (_label, response) => {
+      fetchMock.mockResolvedValue(response)
 
       const error = await lookupShowcaseDatasets(IDENTIFIERS).catch((e: unknown) => e) as ShowcaseLookupError
 
       expect(error.reason).toBe('http')
       expect(error.status).toBe(403)
-      await settle()
-      expect(ErrorReporter.report).not.toHaveBeenCalled()
+      await vi.waitFor(() => expect(ErrorReporter.report).toHaveBeenCalledOnce())
     })
 
     it('reports any other failed status, and carries it', async () => {

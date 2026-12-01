@@ -86,7 +86,15 @@ for (const { entry, path, description } of SHOWCASES) {
   })
 }
 
+const heroTotals = (page: Page) => page.getByRole('list', { name: 'Showcase totals' })
+
 test.describe('the partner hero (S3.3)', () => {
+  test('shows the study and dataset counts from the lookup', async ({ page }) => {
+    await page.goto(`/showcase/${E2E_PARTNER.key}`)
+    await expect(heroTotals(page)).toContainText(/Stud(y|ies)/)
+    await expect(heroTotals(page)).toContainText(/Datasets?/)
+  })
+
   test('shows one announcement at a time, and the controls move between them', async ({ page }) => {
     await page.goto(`/showcase/${E2E_PARTNER.key}`)
     const announcements = page.getByRole('region', { name: 'Announcements' })
@@ -150,11 +158,12 @@ test.describe('the latest data releases shelf (S3.3)', () => {
   })
 })
 
-// DT-4565. A signed-in user without a role the lookup allows gets 403 on every lookup.
-test('a user the lookup refuses sees no dataset shelves and no load error', async ({ page }) => {
+// DT-4565. A signed-in user without a role the lookup allows gets Consent's role refusal on every
+// lookup, the body its ForbiddenExceptionMapper gives an @RolesAllowed refusal.
+test('a user the lookup refuses sees no dataset shelves, no hero counts and no load error', async ({ page }) => {
   await page.route(url => url.pathname.endsWith('/api/showcase/datasets'), async (route: Route) => {
     if (route.request().method() === 'OPTIONS') return answerPreflight(route)
-    return route.fulfill({ status: 403, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify({ message: 'Forbidden' }) })
+    return route.fulfill({ status: 403, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify({ message: 'Forbidden', code: 403 }) })
   })
   const refused = page.waitForResponse(response => response.url().endsWith('/api/showcase/datasets') && response.status() === 403)
   await page.goto(`/showcase/${E2E_PARTNER.key}`)
@@ -163,6 +172,7 @@ test('a user the lookup refuses sees no dataset shelves and no load error', asyn
   await expect(page.locator('#latest-data-releases')).toHaveCount(0)
   await expect(page.locator('#open-access-datasets')).toHaveCount(0)
   await expect(page.getByText('These datasets can\'t be loaded right now.')).toHaveCount(0)
+  await expect(heroTotals(page)).toHaveCount(0)
 })
 
 test.describe('the open access datasets shelf (S3.3)', () => {
