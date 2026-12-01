@@ -86,7 +86,7 @@ const lookupError = (error: unknown, url: string): ShowcaseLookupError => {
     return new ShowcaseLookupError('forbidden', message, { status, cause: error })
   }
   // The adapter skipped the report on the status alone; a 403 that is not a role refusal is a failure.
-  if (status === 403) reportError(url, status)
+  if (status === 403) void reportError(url, status)
   return new ShowcaseLookupError('http', message, { status, retryAfterSeconds, cause: error })
 }
 
