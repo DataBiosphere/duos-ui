@@ -53,8 +53,7 @@ async function answerLegacyApi(route: Route): Promise<void> {
   const { pathname } = new URL(request.url())
   const json = async (status: number, body: unknown) =>
     route.fulfill({ status, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify(body) })
-  // As Consent would: an /api path without the session's token is a 401, and the client signs out.
-  // Consent's public paths, such as /oauth2/configuration, take no token.
+  // As Consent: a 401 without the session's token, except on public paths such as /oauth2/configuration.
   const tokenNeeded = !UNAUTHENTICATED_PATHS.has(pathname)
   if (tokenNeeded && await request.headerValue('authorization') !== `Bearer ${LEGACY_TOKEN}`) return json(401, { message: 'Unauthorized' })
   if (request.method() === 'POST' && pathname === MOCK_AUTHENTICATED_LOOKUP_PATH) {
