@@ -251,6 +251,16 @@ export const isShowcaseHiddenPreviewEnabled = async (): Promise<boolean> => {
   return (envGroups.NON_PROD as readonly unknown[]).includes(config.env)
 }
 
+/**
+ * True only when config.json names the production environment (DT-4565). Showcase configs list
+ * production `DUOS-` identifiers, so only production may look them up. Any other value, or none,
+ * is not production.
+ */
+export const isProductionEnv = async (): Promise<boolean> => {
+  const config = await loadConfig()
+  return config.env === 'prod'
+}
+
 export const getProject = async (): Promise<string> => {
   const env = await getEnv()
   return `broad-duos-${env}`

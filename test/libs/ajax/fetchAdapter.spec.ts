@@ -603,6 +603,63 @@ describe('fetchAdapter - Fetch methods', () => {
     })
   })
 
+  describe('callerHandledStatuses', () => {
+    // reportError is not awaited; a macrotask lets its pending report land.
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
+    it('does not report a listed status, and gives the caller Retry-After', async () => {
+      fetchMock.mockResolvedValue(new Response(JSON.stringify({ message: 'slow down' }), {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '7' },
+      }))
+
+      const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [400, 429] }).catch(e => e)
+      await settle()
+
+      expect(error.message).toBe('slow down')
+      expect(error.response).toEqual({ status: 429, data: { message: 'slow down' }, retryAfterSeconds: 7 })
+      expect(ErrorReporter.report).not.toHaveBeenCalled()
+    })
+
+    // Only delay-seconds, a non-negative integer, is a delay; an HTTP date is left to the caller's default.
+    it.each(['soon', '7seconds', '7.5', '-1', ' ', 'Wed, 21 Oct 2026 07:28:00 GMT'])('leaves Retry-After out for %j', async (header) => {
+      fetchMock.mockResolvedValue(new Response('', { status: 429, headers: { 'retry-after': header } }))
+
+      const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [429] }).catch(e => e)
+
+      expect(error.response).toEqual({ status: 429, data: {} })
+    })
+
+    it('reads a Retry-After of 0', async () => {
+      fetchMock.mockResolvedValue(new Response('', { status: 429, headers: { 'retry-after': '0' } }))
+
+      const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [429] }).catch(e => e)
+
+      expect(error.response).toEqual({ status: 429, data: {}, retryAfterSeconds: 0 })
+    })
+
+    it('keeps the status and Retry-After when the JSON error body is not an object', async () => {
+      fetchMock.mockResolvedValue(new Response('null', {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '7' },
+      }))
+
+      const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [429] }).catch(e => e)
+
+      expect(error.message).toBe('Request failed with status 429')
+      expect(error.response).toEqual({ status: 429, data: {}, retryAfterSeconds: 7 })
+    })
+
+    it('still reports a status the caller did not list', async () => {
+      fetchMock.mockResolvedValue(new Response('', { status: 503, headers: { 'retry-after': '7' } }))
+
+      const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [400, 429] }).catch(e => e)
+
+      expect(error.response).toEqual({ status: 503, data: {} })
+      await vi.waitFor(() => expect(ErrorReporter.report).toHaveBeenCalledOnce())
+    })
+  })
+
   describe('reportError recursion guard', () => {
     it('does not report failures of the Bard metrics API', async () => {
       fetchMock.mockResolvedValue(

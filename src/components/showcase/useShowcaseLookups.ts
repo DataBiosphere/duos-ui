@@ -111,12 +111,23 @@ const rebuildEditorial = (items: readonly string[], response: IdentifiersRespons
 const asLookupError = (error: unknown): ShowcaseLookupError =>
   error instanceof ShowcaseLookupError ? error : new ShowcaseLookupError('network', 'Showcase lookup failed', { cause: error })
 
+/**
+ * A role refusal (`forbidden`) says this user has no role the lookup allows (DT-4565), and a retry
+ * can't change that. A dataset shelf then has no datasets, so it is left out, with no retry and no
+ * link to it. The hero keeps the error, which leaves its counts out. Any other 403 stays an error.
+ */
+const settledFailure = (id: string, error: ShowcaseLookupError): RawState =>
+  error.reason === 'forbidden' && id !== STATS_ID ? { status: 'ready', data: { datasets: [] } } : { status: 'error', error }
+
+/** With `enabled` false the plan is empty: no requests, no shelf states and no hero state, so the
+ * page renders its layout only (DT-4565). It has no default, so each caller chooses. */
 export function useShowcaseLookups(
   config: Pick<ShowcaseConfigInput | ShowcaseConfig, 'sections'>,
   implemented: readonly SectionKey[],
+  enabled: boolean,
 ): ShowcaseLookups {
   // A page may pass a fresh config object on every render; only a change in requests re-fetches.
-  const planKey = JSON.stringify(planShowcaseLookups(config, implemented))
+  const planKey = JSON.stringify(enabled ? planShowcaseLookups(config, implemented) : [])
   const plan = useMemo(() => JSON.parse(planKey) as PlannedRequest[], [planKey])
 
   // Each state records the plan it answers, so a previous config's result never shows for this one.
@@ -134,7 +145,7 @@ export function useShowcaseLookups(
     }
     settle({ status: 'loading' })
     lookupShowcaseDatasets(request as never, controller.signal)
-      .then(data => settle({ status: 'ready', data }), (error: unknown) => settle({ status: 'error', error: asLookupError(error) }))
+      .then(data => settle({ status: 'ready', data }), (error: unknown) => settle(settledFailure(id, asLookupError(error))))
   }, [])
 
   useEffect(() => {

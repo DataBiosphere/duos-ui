@@ -17,7 +17,10 @@ import { MOCK_SHOWCASE_LOOKUP_PATH } from './settings'
  *   answer. That mock skips Consent's bounds checks.
  * - Anything else is a 400.
  *
- * It checks no token. A request that carries an `Authorization` header or a
+ * `answerLookup` also answers the authenticated `POST /api/showcase/datasets`
+ * (DT-4565), which `consentUpstream.ts` serves after its token check.
+ *
+ * The anonymous route checks no token. A request that carries an `Authorization` header or a
  * cookie is a 400, so a client that sends credentials fails loudly. CORS
  * admits only the given page origins and has no `allow-credentials`.
  */
@@ -32,16 +35,13 @@ function corsHeaders(request: IncomingMessage, allowedOrigins: readonly string[]
   return allowed === undefined ? undefined : { 'access-control-allow-origin': allowed, 'vary': 'Origin' }
 }
 
-async function answer(request: IncomingMessage): Promise<{ status: number, body: unknown }> {
-  if (request.headers.authorization !== undefined || request.headers.cookie !== undefined) {
-    throw new HttpError(400, 'the showcase lookup is anonymous; the request carried credentials (mock Consent upstream)')
-  }
+/** The answer to a lookup body, from either route. A bad body is a 400. */
+export async function answerLookup(text: string): Promise<{ status: number, body: unknown }> {
   let body: unknown
   try {
-    body = JSON.parse(await readBody(request))
+    body = JSON.parse(text)
   }
-  catch (error) {
-    if (error instanceof HttpError) throw error
+  catch {
     throw new HttpError(400, 'the request body is not JSON (mock Consent upstream)')
   }
   const example = lookupExamples.find(candidate => isDeepStrictEqual(candidate.request, body))
@@ -57,6 +57,13 @@ async function answer(request: IncomingMessage): Promise<{ status: number, body:
     // A known mode with fields of the wrong shape: the catalog mock cannot read it.
     throw new HttpError(400, 'the request does not fit its lookup mode (mock Consent upstream)')
   }
+}
+
+async function answer(request: IncomingMessage): Promise<{ status: number, body: unknown }> {
+  if (request.headers.authorization !== undefined || request.headers.cookie !== undefined) {
+    throw new HttpError(400, 'the showcase lookup is anonymous; the request carried credentials (mock Consent upstream)')
+  }
+  return answerLookup(await readBody(request))
 }
 
 /** Answers the lookup and its preflight. False for any other path. */

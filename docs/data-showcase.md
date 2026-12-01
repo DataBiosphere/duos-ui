@@ -296,45 +296,36 @@ cannot merge before the flagship is in the index.
 
 Preview a showcase on your own machine, before you open the PR. A pending showcase has no preview
 in a shared environment: dev and staging deploy only merged code, and there are no PR preview
-deployments. A preview shows the showcase's real dataset cards from production, read-only.
+deployments.
+
+A preview shows the showcase's layout only: its copy, logos, links, tools and workspaces, but no
+dataset shelves and no study or dataset counts. The config lists production `DUOS-` identifiers,
+and the same identifier can name a different dataset in another environment, so outside production
+the page makes no catalog lookup (DT-4565). DT-4567 adds the check of a new showcase's identifiers
+against production before it goes live.
 
 1. Keep the entry `"status": "hidden"`. Local, dev and staging render a hidden entry; production
    shows the not-found page.
-2. In your local `public/config.json` (Git ignores it), turn the showcase pages on and point the
-   lookup at production Consent. Only the boolean `true` turns the pages on. Change the file in
-   place: a copy made from `config/dev.json` loses fields that the local setup wrote.
+2. In your local `public/config.json` (Git ignores it), turn the showcase pages on. Only the
+   boolean `true` turns them on. Change the file in place: a copy made from `config/dev.json` loses
+   fields that the local setup wrote.
 
    ```sh
-   # Legacy mode
-   jq '.env = "local" | .bffEnabled = false | .showcaseEnabled = true | .showcaseApiUrl = "https://consent.dsde-prod.broadinstitute.org"' public/config.json > config.tmp && mv config.tmp public/config.json
-   # BFF mode: the lookup URL is DUOS_SHOWCASE_API_URL in .env.local instead (step 3)
-   jq '.env = "local" | .bffEnabled = true | .showcaseEnabled = true' public/config.json > config.tmp && mv config.tmp public/config.json
+   jq '.env = "local" | .showcaseEnabled = true' public/config.json > config.tmp && mv config.tmp public/config.json
    ```
 
    `env` must be `local`, `dev` or `staging`, or the hidden entry shows the not-found page.
-   Keep `apiUrl` on dev or your local Consent, and in BFF mode `DUOS_API_URL` in `.env.local`
-   too, because it replaces `apiUrl`. If either names production, the lookup and the signed-in
-   pages match, the handoffs open, and a request you start from the page is a real production
-   request.
 3. Start one server.
    - Legacy mode: `pnpm start` (Vite only), on port 3000.
    - BFF mode: `pnpm run start:bff` (the Fastify server with Vite embedded), on port 443. It needs
-     `.env.local`; see [DEVNOTES.md](../DEVNOTES.md). Set
-     `DUOS_SHOWCASE_API_URL=https://consent.dsde-prod.broadinstitute.org` in that file. The setup
-     writes the dev Consent there, and keeps your value when it runs again.
-4. Open `/showcase/<key>`, or `/data` for the flagship.
+     `.env.local`; see [DEVNOTES.md](../DEVNOTES.md).
+4. Open `/showcase/<key>`, or `/data` for the flagship. The showcase routes are behind sign-in, so
+   sign in when the page asks; it brings you back to the showcase.
 
-The page is a content preview with production data. The lookup reads production, and the dataset,
-search and request pages read your local `apiUrl`, so the same `DUOS-` identifier can name a
-different dataset there. The page therefore shows the "content preview with production data"
-notice, and the links to signed-in DUOS pages show as text. Links to other websites still open, so
-you can check them. In legacy mode the browser compares `showcaseApiUrl` with `apiUrl` itself; in
-BFF mode the server does. See the configuration table in
-[docs/data-showcase-lookup.md](data-showcase-lookup.md).
-
-Each dataset shelf shows "These datasets can't be loaded right now" until production Consent has the
-public lookup on ("Not done yet" in that document). This is not a defect in your config. The
-masthead, the hero copy and the links do not need the lookup.
+The page leaves out the dataset shelves and the hero's study and dataset counts, and the links to
+search, dataset and request pages show as text. Links to other websites still open, so you can
+check them. Until DT-4567, the page also shows a notice that still says "content preview with
+production data", though the page reads no production data.
 
 Attach screenshots of the preview to the PR. Keep `status` `"hidden"` until the program owner clears
 the launch; the content must be cleared in each case (Step 1).
@@ -510,7 +501,7 @@ A showcase PR is ready to merge when both roles approve. The PR template has a s
 ### Preview
 
 - [ ] The page renders at `/showcase/<key>` (or `/data`) with `showcaseEnabled: true` and `env: local`
-- [ ] The page shows the content preview notice, and the dataset shelves show production cards (or "These datasets can't be loaded right now" until production has the lookup on)
+- [ ] The page shows the content preview notice, with no dataset shelves and no study or dataset counts (a preview shows layout only)
 - [ ] Logos, colors and copy match what the program owner supplied
 - [ ] Each link to another website opens the correct page
 - [ ] The page works with a keyboard and at phone, tablet and desktop widths

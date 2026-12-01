@@ -5,13 +5,17 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { loadShowcase, type ShowcasePageResult } from 'src/components/showcase/loadShowcase'
 import { ShowcasePage } from 'src/components/showcase/ShowcasePage'
+import { lookupShowcaseDatasets } from 'src/libs/ajax/ShowcaseCatalog'
 import { resolveShowcase } from 'src/showcases/defaults'
 import { ShowcaseConfigSchema } from 'src/showcases/schema'
 import type { RegistryEntry } from 'src/types/showcase'
 
 vi.mock('src/components/showcase/loadShowcase', () => ({ loadShowcase: vi.fn() }))
 vi.mock('src/pages/NotFound', () => ({ default: () => <div>Not found</div> }))
-vi.mock('src/hooks/useSession', () => ({ useUserIsLogged: vi.fn(() => false) }))
+vi.mock('src/libs/ajax/ShowcaseCatalog', async importOriginal => ({
+  ...await importOriginal<typeof import('src/libs/ajax/ShowcaseCatalog')>(),
+  lookupShowcaseDatasets: vi.fn(() => new Promise(() => {})),
+}))
 
 const partner: RegistryEntry = { key: 'example-partner', title: 'Example Partner Data', status: 'live', flagship: false, order: 1 }
 
@@ -21,7 +25,11 @@ const config = ShowcaseConfigSchema.parse(resolveShowcase({
   },
 }))
 
-const found: ShowcasePageResult = { status: 'found', entry: partner, config, handoffsEnabled: true }
+const found: ShowcasePageResult = { status: 'found', entry: partner, config, handoffsEnabled: true, lookupsEnabled: true }
+
+const withShelf = ShowcaseConfigSchema.parse(resolveShowcase({
+  sections: { 'open-access-datasets': { enabled: true, items: ['DUOS-000201'] } },
+}))
 
 let navigate: ReturnType<typeof useNavigate>
 const keepNavigate = (next: ReturnType<typeof useNavigate>) => {
@@ -53,6 +61,17 @@ describe('ShowcasePage', () => {
 
   afterEach(() => {
     vi.mocked(loadShowcase).mockReset()
+    vi.mocked(lookupShowcaseDatasets).mockClear()
+  })
+
+  it.each([
+    ['makes', true, 1],
+    ['makes no', false, 0],
+  ])('%s catalog lookups as the loader says', async (_label, lookupsEnabled, calls) => {
+    vi.mocked(loadShowcase).mockResolvedValue({ ...found, config: withShelf, lookupsEnabled })
+    renderAt('/showcase/example-partner')
+    await screen.findByRole('heading', { level: 1, name: 'Example Partner Data' })
+    expect(lookupShowcaseDatasets).toHaveBeenCalledTimes(calls)
   })
 
   it('renders a found showcase with its title and description', async () => {

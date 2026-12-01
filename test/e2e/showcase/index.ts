@@ -14,11 +14,17 @@
  * records that belong to that database. Production identifiers name other datasets there.
  */
 import type { RegistryEntry, ShowcasePartialInput } from 'src/types/showcase'
-import { E2E_FLAGSHIP, E2E_HIDDEN, E2E_PARTNER, E2E_REQUEST_FLOW } from './entries'
+import { E2E_FLAGSHIP, E2E_HIDDEN, E2E_PARTNER, E2E_REGISTRY_STAND_IN, E2E_REQUEST_FLOW } from './entries'
 
-export { E2E_FLAGSHIP, E2E_HIDDEN, E2E_PARTNER, E2E_REQUEST_FLOW }
+export { E2E_FLAGSHIP, E2E_HIDDEN, E2E_PARTNER, E2E_REGISTRY_STAND_IN, E2E_REQUEST_FLOW }
 
-export const showcaseEntries: readonly RegistryEntry[] = [E2E_FLAGSHIP, E2E_PARTNER, E2E_HIDDEN, E2E_REQUEST_FLOW]
+export const showcaseEntries: readonly RegistryEntry[] = [E2E_FLAGSHIP, E2E_PARTNER, E2E_HIDDEN, E2E_REQUEST_FLOW, E2E_REGISTRY_STAND_IN]
+
+/**
+ * Every entry but the registry stand-in names synthetic datasets, which the specs stub or each
+ * environment's own catalog holds, so each makes lookups and opens handoffs everywhere (DT-4565).
+ */
+export const catalogFixtureKeys: readonly string[] = [E2E_FLAGSHIP.key, E2E_PARTNER.key, E2E_HIDDEN.key, E2E_REQUEST_FLOW.key]
 
 export const retiredShowcaseKeys: readonly string[] = []
 
@@ -34,7 +40,8 @@ export const showcaseConfigs: Readonly<Record<string, ShowcasePartialInput>> = {
         enabled: true,
         subtitle: 'A synthetic partner showcase',
         intro: 'Fictional cohorts for testing the showcase template.',
-        stats: [],
+        // Needs a stats lookup, so the specs can see the counts appear and, for a refused user, go.
+        stats: ['studies', 'datasets'],
         primaryCtas: [{ label: 'Browse the data library', url: '/datalibrary' }, { label: 'About DUOS', url: '/' }],
         // Jumps to the workspaces shelf (S3.4).
         onboarding: [{ label: 'Start in a workspace', url: '#featured-workspaces' }],
@@ -79,6 +86,14 @@ export const showcaseConfigs: Readonly<Record<string, ShowcasePartialInput>> = {
       // Curated: DUOS-990004 (not DAC-approved) and DUOS-990005 (private study) are not eligible,
       // so the lookup leaves them out and the shelf shows DUOS-990002 only.
       'open-access-datasets': { enabled: true, items: ['DUOS-990002', 'DUOS-990004', 'DUOS-990005'] },
+    },
+  },
+  // DT-4565. A shelf and hero counts that need lookups, so the spec can show that outside
+  // production this page makes none, and in production it does.
+  'registry-stand-in': {
+    sections: {
+      'hero': { enabled: true, subtitle: 'A stand-in for a registry entry', intro: 'Synthetic copy.', stats: ['studies', 'datasets'], announcements: [], onboarding: [], primaryCtas: [] },
+      'open-access-datasets': { enabled: true, items: ['DUOS-000902'] },
     },
   },
 }

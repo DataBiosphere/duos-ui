@@ -42,7 +42,7 @@ const configWith = (openAccess: Record<string, unknown>): ShowcaseConfig =>
   }))
 
 const renderShelf = (config: ShowcaseConfig) => renderWithRouter(
-  <ShowcaseTemplate entry={showcase} config={config} handoffs={{ enabled: true, signedIn: true }} registry={registry} />,
+  <ShowcaseTemplate entry={showcase} config={config} handoffs={{ enabled: true }} lookupsEnabled registry={registry} />,
 )
 
 const shelf = () => document.getElementById('open-access-datasets')
