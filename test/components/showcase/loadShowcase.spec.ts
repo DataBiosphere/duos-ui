@@ -205,18 +205,20 @@ describe('loadShowcase', () => {
       status: 'found',
       entry: partner,
       config: ShowcaseConfigSchema.parse(resolveShowcase(partnerConfig)),
-      handoffsEnabled: false,
+      handoffsEnabled: true,
       lookupsEnabled: true,
     })
   })
 
+  // The lookup reads this environment's own Consent as the signed-in user, so the old binding flag,
+  // which compared the anonymous lookup URL, no longer decides anything (DT-4567 removes it).
   it.each([
-    ['on', on, true],
-    ['off', off, false],
-    ['unreadable', unreadable, false],
-  ])('reports handoffs %s from the environment binding', async (_label, isShowcaseHandoffsEnabled, expected) => {
+    ['on', on],
+    ['off', off],
+    ['unreadable', unreadable],
+  ])('opens handoffs wherever lookups run, with the binding flag %s', async (_label, isShowcaseHandoffsEnabled) => {
     const result = await loadWith({ isShowcaseHandoffsEnabled })
-    expect(result.status === 'found' && result.handoffsEnabled).toBe(expected)
+    expect(result).toMatchObject({ status: 'found', lookupsEnabled: true, handoffsEnabled: true })
   })
 
   // DT-4565: a registry config lists production identifiers, so only production looks them up.
@@ -225,18 +227,13 @@ describe('loadShowcase', () => {
     ['another environment', off, false],
     ['an unreadable config', unreadable, false],
   ])('in %s, a registry entry makes lookups and opens handoffs only in production', async (_label, isProductionEnv, expected) => {
-    const result = await loadWith({ isShowcaseHandoffsEnabled: on, isProductionEnv })
+    const result = await loadWith({ isProductionEnv })
     expect(result).toMatchObject({ status: 'found', lookupsEnabled: expected, handoffsEnabled: expected })
   })
 
   it('lets a catalog fixture entry make lookups and open handoffs outside production', async () => {
-    const result = await loadWith({ isShowcaseHandoffsEnabled: on, isProductionEnv: off, catalogFixtureKeys: ['example-partner'] })
-    expect(result).toMatchObject({ status: 'found', lookupsEnabled: true, handoffsEnabled: true })
-  })
-
-  it('keeps handoffs off for a catalog fixture entry while the binding flag is off', async () => {
     const result = await loadWith({ isProductionEnv: off, catalogFixtureKeys: ['example-partner'] })
-    expect(result).toMatchObject({ status: 'found', lookupsEnabled: true, handoffsEnabled: false })
+    expect(result).toMatchObject({ status: 'found', lookupsEnabled: true, handoffsEnabled: true })
   })
 
   it('finds nothing when config.json leaves the flag off', async () => {

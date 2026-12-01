@@ -30,7 +30,7 @@ const lookup = vi.mocked(lookupShowcaseDatasets)
 
 const showcase: RegistryEntry = { key: 'quillmere', title: 'Quillmere Data Showcase', status: 'live', flagship: false, order: 1 }
 const registry: SectionRegistry = { 'latest-data-releases': sectionRegistry['latest-data-releases'] }
-const LIVE: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const LIVE: ShowcaseHandoffs = { enabled: true }
 const TITLE = 'Latest data releases'
 
 const dataset = (n: number, overrides: Partial<DatasetSummaryInput> = {}): DatasetSummaryInput => ({

@@ -1,5 +1,5 @@
 /**
- * Decides which showcase a public route renders (DT-4353, S3.1). `/data` is the flagship and
+ * Decides which showcase a showcase route renders (DT-4353, S3.1). `/data` is the flagship and
  * `/showcase/:key` is any other live entry. Every refusal is the same `not-found`, so a hidden key
  * can't be told apart from an unknown one (delivery plan section 3: unknown or hidden keys render
  * the standard not-found page). The one exception is a preview: in a non-production environment a
@@ -9,7 +9,7 @@
  * The resolved config is parsed with `ShowcaseConfigSchema`. The CI guard rejects a config that
  * fails it, so a failure here is a bug: it is logged and the route is not found.
  */
-import { isProductionEnv, isShowcaseEnabled, isShowcaseHandoffsEnabled, isShowcaseHiddenPreviewEnabled } from 'src/libs/config'
+import { isProductionEnv, isShowcaseEnabled, isShowcaseHiddenPreviewEnabled } from 'src/libs/config'
 import { resolveShowcase } from 'src/showcases/defaults'
 import { ShowcaseConfigSchema } from 'src/showcases/schema'
 import { catalogFixtureKeys, retiredShowcaseKeys, showcaseConfigs, showcaseEntries } from 'src/showcases'
@@ -79,14 +79,15 @@ export const findShowcase = (match: ShowcaseRouteMatch, sources: ShowcaseSources
  * counts as the rollout flag, the lookups and the handoffs being off, and as production for hidden
  * entries. */
 export const loadShowcase = async (match: ShowcaseRouteMatch): Promise<ShowcasePageResult> => {
-  const [enabled, handoffsFlag, showHidden, production] = await Promise.all([
+  const [enabled, showHidden, production] = await Promise.all([
     isShowcaseEnabled().catch(() => false),
-    isShowcaseHandoffsEnabled().catch(() => false),
     isShowcaseHiddenPreviewEnabled().catch(() => false),
     isProductionEnv().catch(() => false),
   ])
   const result = findShowcase(match, { entries: showcaseEntries, configs: showcaseConfigs, retiredKeys: retiredShowcaseKeys, enabled, showHidden })
   if (result.status !== 'found') return result
+  // The lookup reads this environment's own Consent, so the identifiers it shows name this
+  // environment's records, and a handoff to them is safe wherever lookups run.
   const lookupsEnabled = production || catalogFixtureKeys.includes(result.entry.key)
-  return { ...result, lookupsEnabled, handoffsEnabled: handoffsFlag && lookupsEnabled }
+  return { ...result, lookupsEnabled, handoffsEnabled: lookupsEnabled }
 }

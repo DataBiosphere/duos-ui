@@ -1,9 +1,12 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { E2E_FLAGSHIP, E2E_HIDDEN, E2E_PARTNER, E2E_REGISTRY_STAND_IN } from './showcase/entries'
 import { bannerFeed, collectViolations, drainViolations, expectServerPolicy } from './support/csp'
+import { answerPreflight, corsHeaders, signInForShowcase } from './support/showcaseSignIn'
 
-// The public showcase pages (DT-4424), served from the synthetic index that `pnpm run build:e2e`
-// compiles in. This spec runs in two projects: `chromium` (bffEnabled on) and `legacy` (off).
+// The showcase pages (DT-4424), served from the synthetic index that `pnpm run build:e2e`
+// compiles in. This spec runs in two projects: `mock` (bffEnabled on) and `legacy` (off). The
+// pages are behind sign-in (DT-4565), so every test signs in first; showcaseSignedOut.spec.ts
+// covers a signed-out visit.
 // Section-level checks (section headings, shelf arrows, reduced motion) come with the first
 // section renderer (S3.3).
 
@@ -17,12 +20,16 @@ const NOT_FOUND = 'Sorry, the page you were looking for was not found.'
 
 const showcaseHeading = (page: Page) => page.locator('main').getByRole('heading', { level: 1 })
 
+test.beforeEach(async ({ page }, testInfo) => {
+  await signInForShowcase(page, testInfo)
+})
+
 const overflowsSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
 
 for (const { entry, path, description } of SHOWCASES) {
   test.describe(`${path} (${entry.key})`, () => {
-    test('loads signed out, without a sign-in redirect or a CSP violation', async ({ page, request }, testInfo) => {
+    test('loads signed in, without a CSP violation', async ({ page, request }, testInfo) => {
       const bannersFetched = await bannerFeed(request)
       const violations = await collectViolations(page)
       const paths: string[] = []
@@ -79,7 +86,15 @@ for (const { entry, path, description } of SHOWCASES) {
   })
 }
 
+const heroTotals = (page: Page) => page.getByRole('list', { name: 'Showcase totals' })
+
 test.describe('the partner hero (S3.3)', () => {
+  test('shows the study and dataset counts from the lookup', async ({ page }) => {
+    await page.goto(`/showcase/${E2E_PARTNER.key}`)
+    await expect(heroTotals(page)).toContainText(/Stud(y|ies)/)
+    await expect(heroTotals(page)).toContainText(/Datasets?/)
+  })
+
   test('shows one announcement at a time, and the controls move between them', async ({ page }) => {
     await page.goto(`/showcase/${E2E_PARTNER.key}`)
     const announcements = page.getByRole('region', { name: 'Announcements' })
@@ -100,20 +115,16 @@ test.describe('the partner hero (S3.3)', () => {
   })
 })
 
-// A showcase lookup for one section: same-origin `/public/showcase/datasets` in BFF mode, and the
-// configured `showcaseApiUrl` cross-origin in legacy mode, which also needs CORS and a preflight
-// answer. Other lookups go on to the catalog the build reaches.
+// A showcase lookup for one section: the same-origin BFF proxy in BFF mode, and `apiUrl`
+// cross-origin in legacy mode, which also needs CORS and a preflight answer. Other lookups go on to
+// the mock catalog (support/showcaseSignIn.ts).
 const stubLookup = (page: Page, section: string, answer: () => { status: number, body: unknown }) =>
-  page.route(url => url.pathname.endsWith('/showcase/datasets'), async (route: Route) => {
+  page.route(url => url.pathname.endsWith('/api/showcase/datasets'), async (route: Route) => {
     const request = route.request()
-    const origin = await request.headerValue('origin')
-    const cors: Record<string, string> = origin === null ? {} : { 'access-control-allow-origin': origin, 'vary': 'Origin' }
-    if (request.method() === 'OPTIONS') {
-      return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, accept' } })
-    }
+    if (request.method() === 'OPTIONS') return answerPreflight(route)
     if (!(request.postData() ?? '').includes(`"${section}"`)) return route.fallback()
     const { status, body } = answer()
-    return route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) })
+    return route.fulfill({ status, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify(body) })
   })
 
 test.describe('the latest data releases shelf (S3.3)', () => {
@@ -131,8 +142,8 @@ test.describe('the latest data releases shelf (S3.3)', () => {
     await page.goto(`/showcase/${E2E_PARTNER.key}`)
     await expect(shelf(page).getByRole('heading', { level: 2, name: 'Latest data releases' })).toBeVisible()
     await expect(shelf(page).getByRole('article')).toHaveCount(2)
-    // "Request access" is a DUOS handoff, a link only when this build turns the handoffs on.
-    await expect(shelf(page).getByText(/Request access/)).toBeVisible()
+    // "Request access" is a DUOS handoff. The partner is a catalog fixture, so it links in both modes.
+    await expect(shelf(page).getByRole('link', { name: 'Request access' })).toHaveAttribute('href', '/dataset/DUOS-000901')
     await expect(shelf(page).getByRole('link', { name: 'Open provider site' })).toHaveAttribute('href', 'https://example.org/open-cohort')
   })
 
@@ -145,6 +156,23 @@ test.describe('the latest data releases shelf (S3.3)', () => {
     await shelf(page).getByRole('button', { name: 'Try again' }).click()
     await expect(shelf(page).getByRole('article')).toHaveCount(2)
   })
+})
+
+// DT-4565. A signed-in user without a role the lookup allows gets Consent's @RolesAllowed refusal on
+// every lookup: Jersey's "User not authorized.", which Consent's ForbiddenExceptionMapper passes on.
+test('a user the lookup refuses sees no dataset shelves, no hero counts and no load error', async ({ page }) => {
+  await page.route(url => url.pathname.endsWith('/api/showcase/datasets'), async (route: Route) => {
+    if (route.request().method() === 'OPTIONS') return answerPreflight(route)
+    return route.fulfill({ status: 403, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify({ message: 'User not authorized.', code: 403 }) })
+  })
+  const refused = page.waitForResponse(response => response.url().endsWith('/api/showcase/datasets') && response.status() === 403)
+  await page.goto(`/showcase/${E2E_PARTNER.key}`)
+  await refused
+  await expect(page.locator('#featured-tools')).toBeVisible()
+  await expect(page.locator('#latest-data-releases')).toHaveCount(0)
+  await expect(page.locator('#open-access-datasets')).toHaveCount(0)
+  await expect(page.getByText('These datasets can\'t be loaded right now.')).toHaveCount(0)
+  await expect(heroTotals(page)).toHaveCount(0)
 })
 
 test.describe('the open access datasets shelf (S3.3)', () => {
@@ -169,30 +197,42 @@ const settleEffects = async (page: Page) => {
 }
 
 // DT-4565. A registry config lists production identifiers, so outside production its page shows
-// its layout only. `legacy` serves `env: 'prod'` and `chromium` the build's `dev`.
+// its layout only. Each project serves both sides: the page reads `env` from config.json, which this
+// rewrites. The mock project's build says `dev`, and legacy's `prod`.
 test.describe('a registry entry', () => {
   const openCohort = { identifier: 'DUOS-000902', title: 'Synthetic Open Cohort', accessManagement: 'open', dacName: null, consentCodes: ['GRU'], participantCount: null, availableDate: '2026-09-01', accessUrl: 'https://example.org/open-cohort' }
 
-  test('makes lookups in production only', async ({ page }, testInfo) => {
+  /** Serves config.json with `env` replaced, and records every lookup the page sends. */
+  const visitIn = async (page: Page, env: string): Promise<string[]> => {
+    await page.route(url => url.pathname === '/config.json', async (route) => {
+      const config = await (await route.fetch()).json() as Record<string, unknown>
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...config, env }) })
+    })
     const lookups: string[] = []
     page.on('request', (sent) => {
+      // Any lookup path: the authenticated route, the public proxy or the anonymous route.
       if (sent.method() === 'POST' && new URL(sent.url()).pathname.endsWith('/showcase/datasets')) lookups.push(sent.url())
     })
     await stubLookup(page, 'open-access-datasets', () => ({ status: 200, body: { datasets: [openCohort] } }))
     await page.goto(`/showcase/${E2E_REGISTRY_STAND_IN.key}`)
     await expect(showcaseHeading(page)).toHaveText(E2E_REGISTRY_STAND_IN.title)
-    const shelf = page.locator('#open-access-datasets')
+    return lookups
+  }
 
-    if (testInfo.project.name === 'legacy') {
-      await expect(shelf.getByRole('article')).toHaveCount(1)
-      expect(lookups.length).toBeGreaterThan(0)
-    }
-    else {
-      await settleEffects(page)
-      await expect(shelf).toHaveCount(0)
-      expect(lookups).toEqual([])
-    }
+  test('looks up its datasets in production', async ({ page }) => {
+    const lookups = await visitIn(page, 'prod')
+    await expect(page.locator('#open-access-datasets').getByRole('article')).toHaveCount(1)
+    expect(lookups.length).toBeGreaterThan(0)
   })
+
+  for (const env of ['local', 'dev', 'staging']) {
+    test(`shows its layout only, with no lookup, in ${env}`, async ({ page }) => {
+      const lookups = await visitIn(page, env)
+      await settleEffects(page)
+      await expect(page.locator('#open-access-datasets')).toHaveCount(0)
+      expect(lookups).toEqual([])
+    })
+  }
 })
 
 test.describe('the analysis apps (S3.4)', () => {
@@ -274,7 +314,7 @@ test.describe('refused showcase URLs', () => {
   })
 
   // A hidden entry renders only where config.json names a non-production env (DT-4358). `legacy`
-  // serves `env: 'prod'` (writeLegacyConfig.ts) and `chromium` the build's `dev`, so the two
+  // serves `env: 'prod'` (writeLegacyConfig.ts) and `mock` the build's `dev`, so the two
   // projects check the two sides of the rule.
   test('a hidden key is not found in production, and previews elsewhere', async ({ page, request }, testInfo) => {
     const { env } = await (await request.get('/config.json')).json() as { env?: string }
