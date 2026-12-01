@@ -121,6 +121,34 @@ describe('Config', () => {
     })
   })
 
+  // DT-4565: this decides whether a registry showcase looks up its production identifiers.
+  describe('isProductionEnv', () => {
+    it.each([
+      ['prod', true],
+      ['staging', false],
+      ['dev', false],
+      ['local', false],
+      ['Prod', false],
+      ['prod ', false],
+      ['', false],
+      [undefined, false],
+      [null, false],
+      [['prod'], false],
+    ])('returns env %j as %j, so only production counts', async (env, expected) => {
+      vi.resetModules()
+      stubConfigFetch({ ...mockConfig, env })
+      const freshConfig = await import('src/libs/config')
+      expect(await freshConfig.isProductionEnv()).toBe(expected)
+    })
+
+    it('never answers true when config.json cannot be read', async () => {
+      vi.resetModules()
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+      const freshConfig = await import('src/libs/config')
+      await expect(freshConfig.isProductionEnv()).rejects.toThrow()
+    })
+  })
+
   describe('isShowcaseEnabled', () => {
     it.each([
       [true, true],
