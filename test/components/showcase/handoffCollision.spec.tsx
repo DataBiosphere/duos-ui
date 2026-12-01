@@ -25,7 +25,13 @@ const partner: RegistryEntry = { key: 'collision-partner', title: 'Collision Par
 vi.mock('src/showcases', () => ({
   showcaseEntries: [partner],
   showcaseConfigs: {
-    'collision-partner': { sections: { 'latest-data-releases': { enabled: true, ranking: 'newest' } } } satisfies ShowcasePartialInput,
+    'collision-partner': {
+      sections: {
+        // An authored handoff, so a test can see the handoffs' state without any card.
+        'hero': { enabled: true, intro: '', stats: [], announcements: [], onboarding: [], primaryCtas: [{ label: 'View the cohort', url: '/dataset/DUOS-000123' }] },
+        'latest-data-releases': { enabled: true, ranking: 'newest' },
+      },
+    } satisfies ShowcasePartialInput,
   },
   retiredShowcaseKeys: [],
   catalogFixtureKeys: [],
@@ -67,6 +73,8 @@ const renderWith = async (env: 'dev' | 'prod', origin: string) => {
     </MemoryRouter>,
   )
   await screen.findByRole('heading', { level: 1, name: partner.title })
+  // The hero renders the authored call to action whether or not it is a link.
+  await screen.findByText('View the cohort')
   return lookupShowcaseDatasets
 }
 
@@ -86,6 +94,7 @@ describe(`one identifier, ${IDENTIFIER}, in two environments`, () => {
     const lookup = await renderWith('dev', DEV)
     expect(lookup).not.toHaveBeenCalled()
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
+    // The authored call to action names the identifier too, and stays text.
     expect(datasetLinks()).toEqual([])
   })
 
@@ -93,6 +102,7 @@ describe(`one identifier, ${IDENTIFIER}, in two environments`, () => {
     await renderWith('prod', PROD)
     const card = await screen.findByRole('article')
     expect(within(card).getByRole('heading')).toHaveTextContent('Production Cohort')
-    expect(datasetLinks()).toHaveLength(1)
+    // The card's request action and the authored call to action.
+    expect(datasetLinks()).toHaveLength(2)
   })
 })
