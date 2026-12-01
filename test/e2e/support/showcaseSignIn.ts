@@ -11,10 +11,9 @@ import { signInThroughMock } from './mockProvider'
  *   lookup to the mock Consent, which answers it after its token check.
  * - `legacy`: this project has no identity provider, and its `apiUrl` is dev Consent. So the page
  *   starts with a stored legacy session (`OidcUser` and `CurrentUser` in localStorage), and this
- *   page answers every `apiUrl` request itself: a 401 without the stored token (except Consent's
- *   public paths), else the lookup
- *   from the mock catalog, `/api/user/me` from the stored user, and anything else with a 404. A real Consent would reject the token, and
- *   the client signs out on a 401.
+ *   page answers every `apiUrl` request itself, because real Consent would reject the token: a 401
+ *   without it (except on public paths), the lookup from the mock catalog, `/api/user/me` from the
+ *   stored user, and a 404 for anything else.
  */
 
 const LEGACY_USER = {
