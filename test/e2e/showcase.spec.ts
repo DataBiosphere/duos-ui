@@ -163,11 +163,17 @@ test.describe('the open access datasets shelf (S3.3)', () => {
 })
 
 // DT-4565. A registry config lists production identifiers, so outside production its page shows
-// its layout only. `legacy` serves `env: 'prod'` and `mock` the build's `dev`.
+// its layout only. Each project serves both sides: the page reads `env` from config.json, which this
+// rewrites. The mock project's build says `dev`, and legacy's `prod`.
 test.describe('a registry entry', () => {
   const openCohort = { identifier: 'DUOS-000902', title: 'Synthetic Open Cohort', accessManagement: 'open', dacName: null, consentCodes: ['GRU'], participantCount: null, availableDate: '2026-09-01', accessUrl: 'https://example.org/open-cohort' }
 
-  test('makes lookups in production only', async ({ page }, testInfo) => {
+  /** Serves config.json with `env` replaced, and records every lookup the page sends. */
+  const visitIn = async (page: Page, env: string): Promise<string[]> => {
+    await page.route(url => url.pathname === '/config.json', async (route) => {
+      const config = await (await route.fetch()).json() as Record<string, unknown>
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...config, env }) })
+    })
     const lookups: string[] = []
     page.on('request', (sent) => {
       if (sent.method() === 'POST' && new URL(sent.url()).pathname.endsWith('/api/showcase/datasets')) lookups.push(sent.url())
@@ -175,20 +181,25 @@ test.describe('a registry entry', () => {
     await stubLookup(page, 'open-access-datasets', () => ({ status: 200, body: { datasets: [openCohort] } }))
     await page.goto(`/showcase/${E2E_REGISTRY_STAND_IN.key}`)
     await expect(showcaseHeading(page)).toHaveText(E2E_REGISTRY_STAND_IN.title)
-    const shelf = page.locator('#open-access-datasets')
+    return lookups
+  }
 
-    if (testInfo.project.name === 'legacy') {
-      await expect(shelf.getByRole('article')).toHaveCount(1)
-      expect(lookups.length).toBeGreaterThan(0)
-    }
-    else {
+  test('looks up its datasets in production', async ({ page }) => {
+    const lookups = await visitIn(page, 'prod')
+    await expect(page.locator('#open-access-datasets').getByRole('article')).toHaveCount(1)
+    expect(lookups.length).toBeGreaterThan(0)
+  })
+
+  for (const env of ['local', 'dev', 'staging']) {
+    test(`shows its layout only, with no lookup, in ${env}`, async ({ page }) => {
+      const lookups = await visitIn(page, env)
       // The page would start its lookups as it mounts; the header's polling keeps the network busy,
       // so give a missing request a fixed time to show up.
       await page.waitForTimeout(1_000)
-      await expect(shelf).toHaveCount(0)
+      await expect(page.locator('#open-access-datasets')).toHaveCount(0)
       expect(lookups).toEqual([])
-    }
-  })
+    })
+  }
 })
 
 test.describe('the analysis apps (S3.4)', () => {

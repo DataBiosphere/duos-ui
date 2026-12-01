@@ -26,7 +26,7 @@ Playwright starts six processes and waits for each one:
 | Fastify, `pnpm run serve` | 3001 | the mock | `mock` |
 | Fastify, `pnpm run serve`, one callback a minute | 3002 | the mock | `mock-throttle` |
 | Fastify, `pnpm run serve`, sessions last 10 s | 3003 | the mock | `mock-short-session` |
-| Fastify, `pnpm run serve`, legacy mode | 3004 | `DUOS_API_URL`; showcase lookups go to the mock | `legacy` |
+| Fastify, `pnpm run serve`, legacy mode | 3004 | `DUOS_API_URL`; the showcase specs answer it in the page | `legacy` |
 
 The four BFF servers use the mock provider as their issuer; `playwright.config.ts` sets
 the `DUOS_AZURE_*` and redirect variables for each one. The servers use the
@@ -240,15 +240,21 @@ and starts the server with `CONFIG_PATH` pointing at the copy. The server enforc
 (`DUOS_CSP_REPORT_ONLY=false`), so a spec can show what the policy blocks, and keeps `DUOS_API_URL`:
 the mock's origin must be admitted by the path-scoped showcase source, not by `apiUrl`.
 
-The mock Consent upstream answers `/showcase/datasets` on both of its ports, with no token. HTTPS
+The mock Consent upstream answers the anonymous `/showcase/datasets` on both of its ports, with no token. HTTPS
 on 3201 is for the browser, because the enforced policy's `upgrade-insecure-requests` would rewrite
 a plain-HTTP URL. It answers a preflight from the legacy origin only, and a POST as
 `test/e2e/mocks/showcaseLookup.ts` describes: a contract example's request from
 `test/fixtures/showcase/contracts.ts` gets that example's response, another request with a known
 mode gets `catalogMock.ts`'s answer, and a request with an `Authorization` header or a cookie is a 400.
 
-`legacyMode.spec.ts` proves the project works, and `showcase.spec.ts` runs here as well as in
-`chromium`, so the showcase pages are checked in both modes. No credentials are needed:
+The showcase pages are behind sign-in, and their lookup is Consent's authenticated
+`POST /api/showcase/datasets` (DT-4565). `showcase.spec.ts` and `showcaseSignedOut.spec.ts` run here
+and in `mock`, so the pages are checked in both modes. In `mock` they sign in through the mock
+provider, and the mock Consent answers the lookup after its token check. This project has no
+identity provider, so `test/e2e/support/showcaseSignIn.ts` starts the page with a stored legacy
+session and answers every `apiUrl` request in the page: the lookup from the mock catalog,
+`/api/user/me` from the stored user, and anything else with a 404. The signed-out redirect is
+checked here, but the return after sign-in only in `mock`. No credentials are needed:
 
 ```sh
 jq '.showcaseEnabled = true' config/dev.json > public/config.json

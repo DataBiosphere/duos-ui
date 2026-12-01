@@ -1,7 +1,7 @@
 /**
- * The showcase route (DT-4423): `/data` renders the flagship and `/showcase/:key` any other live
- * entry. The routes sit inside `Authenticated`, because the catalog lookup runs as the signed-in
- * user (DT-4565). Anything `loadShowcase` refuses renders the standard not-found page.
+ * The public showcase route (DT-4423): `/data` renders the flagship and `/showcase/:key` any other
+ * live entry. It needs no session, so the routes sit outside `Authenticated`. Anything `loadShowcase`
+ * refuses renders the standard not-found page.
  */
 import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
