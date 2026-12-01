@@ -8,7 +8,7 @@ import { type EnabledSection, sectionRegistry } from 'src/components/showcase/se
 import { AnalysisApps } from 'src/components/showcase/sections/AnalysisApps'
 import { renderWithRouter } from '../../../test-utils'
 
-const SIGNED_IN: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const HANDOFFS_OPEN: ShowcaseHandoffs = { enabled: true }
 
 type Apps = EnabledSection<'featured-tools'>
 type App = Apps['items'][number]
@@ -18,7 +18,7 @@ const viewer: App = { id: 'tool-2', name: 'Example Viewer', description: 'A view
 const workflows: App = { id: 'tool-3', name: 'Example Workflows', description: 'Workflows.', tags: [], launchUrl: 'https://example.org/workflows', featured: true }
 
 const renderApps = (items: App[]) => renderWithRouter(
-  <ShowcaseHandoffsContext.Provider value={SIGNED_IN}>
+  <ShowcaseHandoffsContext.Provider value={HANDOFFS_OPEN}>
     <AnalysisApps sectionKey="featured-tools" section={{ enabled: true, items }} id="featured-tools" title="Analysis Apps" />
   </ShowcaseHandoffsContext.Provider>,
 )

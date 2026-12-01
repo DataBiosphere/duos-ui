@@ -65,7 +65,7 @@ const skipToMain = (event: MouseEvent<HTMLAnchorElement>) => {
 export interface ShowcaseTemplateProps {
   entry: RegistryEntry
   config: ShowcaseConfig
-  /** Whether handoffs to signed-in DUOS pages open, and whether the visitor is signed in. */
+  /** Whether handoffs to other DUOS pages open (`loadShowcase`). */
   handoffs: ShowcaseHandoffs
   /** False renders the layout only: no dataset shelves and no hero counts (DT-4565). Required, so a
    * caller that leaves it out fails to compile rather than making lookups. Pages pass

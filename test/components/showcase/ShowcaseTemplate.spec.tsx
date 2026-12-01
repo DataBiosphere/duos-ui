@@ -62,7 +62,7 @@ const registry: SectionRegistry = {
   'notebooks': testEntry({ defaultLabels: { title: 'Notebooks' } }),
 }
 
-const LIVE_HANDOFFS = { enabled: true, signedIn: false }
+const LIVE_HANDOFFS = { enabled: true }
 
 const renderTemplate = (config = configWith(sections), testRegistry = registry, handoffs = LIVE_HANDOFFS) =>
   render(<ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} lookupsEnabled registry={testRegistry} />)
@@ -103,7 +103,7 @@ describe('ShowcaseTemplate', () => {
   })
 
   it('says why handoffs are off in a production-data preview, inside main', () => {
-    renderTemplate(configWith(sections), registry, { enabled: false, signedIn: false })
+    renderTemplate(configWith(sections), registry, { enabled: false })
     const notice = screen.getByRole('note')
     expect(notice).toHaveTextContent(PREVIEW_NOTICE)
     expect(notice.closest('main')).not.toBeNull()

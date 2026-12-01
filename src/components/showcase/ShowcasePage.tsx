@@ -1,14 +1,13 @@
 /**
- * The public showcase route (DT-4423): `/data` renders the flagship and `/showcase/:key` any other
- * live entry. It needs no session, so the routes sit outside `Authenticated`. Anything `loadShowcase`
- * refuses renders the standard not-found page.
+ * The showcase route (DT-4423): `/data` renders the flagship and `/showcase/:key` any other live
+ * entry. The routes sit inside `Authenticated`, because the catalog lookup runs as the signed-in
+ * user (DT-4565). Anything `loadShowcase` refuses renders the standard not-found page.
  */
 import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { loadShowcase, type ShowcasePageResult, type ShowcaseRouteMatch } from 'src/components/showcase/loadShowcase'
 import { ShowcaseTemplate } from 'src/components/showcase/ShowcaseTemplate'
 import { useMetaDescription } from 'src/hooks/useMetaDescription'
-import { useUserIsLogged } from 'src/hooks/useSession'
 import { usePageTitle } from 'src/hooks/usePageTitle'
 import NotFound from 'src/pages/NotFound'
 import type { ShowcaseConfig } from 'src/types/showcase'
@@ -40,8 +39,6 @@ export const ShowcasePage = ({ route }: ShowcasePageProps) => {
     }
   }, [matchId])
 
-  // One session probe for the page; each handoff link reads the answer from context.
-  const signedIn = useUserIsLogged() === true
   const result = loaded?.matchId === matchId ? loaded.result : undefined
   const found = result?.status === 'found' ? result : undefined
   usePageTitle(found?.entry.title ?? '')
@@ -54,7 +51,7 @@ export const ShowcasePage = ({ route }: ShowcasePageProps) => {
     <ShowcaseTemplate
       entry={found.entry}
       config={found.config}
-      handoffs={{ enabled: found.handoffsEnabled, signedIn }}
+      handoffs={{ enabled: found.handoffsEnabled }}
       lookupsEnabled={found.lookupsEnabled}
     />
   )

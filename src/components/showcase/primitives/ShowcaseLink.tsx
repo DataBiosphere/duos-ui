@@ -11,8 +11,6 @@ type ShowcaseLinkProps = {
   'aria-describedby'?: string
 }
 
-/** Shown after a handoff link when the visitor is not signed in (S3.2). Provisional copy. */
-export const SIGN_IN_REQUIRED_TEXT = 'Sign-in required'
 /** Read after a handoff that a production-data preview turns off (S3.2). Provisional copy. */
 export const UNAVAILABLE_IN_PREVIEW_TEXT = 'not available in this preview'
 
@@ -21,9 +19,8 @@ export const UNAVAILABLE_IN_PREVIEW_TEXT = 'not available in this preview'
  * href that fails it, or for a same-page link whose target section is not visible (S3.3). Same-origin paths use the router; https and same-page links are plain links
  * that open in the same tab.
  *
- * An internal path to a signed-in page is a handoff (`handoffs.ts`). It says "Sign-in required"
- * to a visitor who is not signed in, and in a production-data preview it is plain text, not a
- * link, so a production identifier never opens a record in this environment.
+ * An internal path to a page with catalog records is a handoff (`handoffs.ts`). In a preview it
+ * is plain text, not a link, so a production identifier never opens a record in this environment.
  */
 export const ShowcaseLink = ({ href, children, ...rest }: ShowcaseLinkProps) => {
   const handoffs = useContext(ShowcaseHandoffsContext)
@@ -46,15 +43,5 @@ export const ShowcaseLink = ({ href, children, ...rest }: ShowcaseLinkProps) => 
       </span>
     )
   }
-  return (
-    <RouterLink className="showcase-link" to={href} {...rest}>
-      {children}
-      {!handoffs.signedIn && (
-        <>
-          {' '}
-          <span className="showcase-link__note">{`(${SIGN_IN_REQUIRED_TEXT})`}</span>
-        </>
-      )}
-    </RouterLink>
-  )
+  return <RouterLink className="showcase-link" to={href} {...rest}>{children}</RouterLink>
 }

@@ -15,9 +15,9 @@ import { DatasetSummarySchema } from 'src/showcases/schema'
 import type { DatasetSummaryInput } from 'src/types/showcase'
 
 /** Signed in, with handoffs on, so a handoff link reads as its label alone. */
-const SIGNED_IN: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const HANDOFFS_OPEN: ShowcaseHandoffs = { enabled: true }
 
-const renderInRouter = (ui: React.ReactElement, handoffs = SIGNED_IN) => render(
+const renderInRouter = (ui: React.ReactElement, handoffs = HANDOFFS_OPEN) => render(
   <MemoryRouter>
     <ShowcaseHandoffsContext.Provider value={handoffs}>{ui}</ShowcaseHandoffsContext.Provider>
   </MemoryRouter>,
@@ -206,28 +206,24 @@ describe('StructuredPanel', () => {
 })
 
 describe('ShowcaseLink handoffs (S3.2)', () => {
-  it('labels a signed-in destination for a visitor who is not signed in', () => {
-    renderInRouter(<ShowcaseLink href="/datalibrary?query=heart">Search</ShowcaseLink>, { enabled: true, signedIn: false })
-    expect(screen.getByRole('link', { name: 'Search (Sign-in required)' })).toHaveAttribute('href', '/datalibrary?query=heart')
+  // The page is behind sign-in (DT-4565), so a handoff carries no sign-in label.
+  it.each([
+    ['/datalibrary?query=heart', 'Search'],
+    ['/dataset/DUOS-000790', 'View dataset'],
+    ['/some_new_page', 'New page'],
+  ])('links the handoff %s with its text alone', (href, text) => {
+    renderInRouter(<ShowcaseLink href={href}>{text}</ShowcaseLink>)
+    expect(screen.getByRole('link', { name: text })).toHaveAttribute('href', href)
+    expect(document.body).not.toHaveTextContent('Sign-in required')
   })
 
-  it('drops the label once the visitor is signed in', () => {
-    renderInRouter(<ShowcaseLink href="/dataset/DUOS-000790">View dataset</ShowcaseLink>)
-    expect(screen.getByRole('link', { name: 'View dataset' })).toHaveAttribute('href', '/dataset/DUOS-000790')
-  })
-
-  it.each(['/data', '/showcase/example-partner', '/privacy', '/', '/tos'])('opens the public path %s without a sign-in label', (href) => {
-    renderInRouter(<ShowcaseLink href={href}>Public page</ShowcaseLink>, { enabled: true, signedIn: false })
+  it.each(['/data', '/showcase/example-partner', '/privacy', '/', '/tos'])('opens the public path %s', (href) => {
+    renderInRouter(<ShowcaseLink href={href}>Public page</ShowcaseLink>)
     expect(screen.getByRole('link', { name: 'Public page' })).toHaveAttribute('href', href)
   })
 
-  it('treats an internal path missing from the public list as signed-in', () => {
-    renderInRouter(<ShowcaseLink href="/some_new_page">New page</ShowcaseLink>, { enabled: true, signedIn: false })
-    expect(screen.getByRole('link', { name: 'New page (Sign-in required)' })).toBeInTheDocument()
-  })
-
   describe('in a production-data preview', () => {
-    const PREVIEW: ShowcaseHandoffs = { enabled: false, signedIn: true }
+    const PREVIEW: ShowcaseHandoffs = { enabled: false }
 
     it.each(['/datalibrary?query=heart', '/dataset/DUOS-000790', '/dar_application/abc', '/?redirectTo=%2Fdataset%2FDUOS-000790'])('renders %s as text, not a link', (href) => {
       const { container } = renderInRouter(<ShowcaseLink href={href}>Handoff</ShowcaseLink>, PREVIEW)
