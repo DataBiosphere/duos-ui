@@ -629,6 +629,18 @@ describe('fetchAdapter - Fetch methods', () => {
       expect(error.response).toEqual({ status: 429, data: {} })
     })
 
+    it('keeps the status and Retry-After when the JSON error body is not an object', async () => {
+      fetchMock.mockResolvedValue(new Response('null', {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '7' },
+      }))
+
+      const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [429] }).catch(e => e)
+
+      expect(error.message).toBe('Request failed with status 429')
+      expect(error.response).toEqual({ status: 429, data: {}, retryAfterSeconds: 7 })
+    })
+
     it('still reports a status the caller did not list', async () => {
       fetchMock.mockResolvedValue(new Response('', { status: 503, headers: { 'retry-after': '7' } }))
 
