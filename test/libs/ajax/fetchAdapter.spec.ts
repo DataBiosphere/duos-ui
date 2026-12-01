@@ -621,12 +621,21 @@ describe('fetchAdapter - Fetch methods', () => {
       expect(ErrorReporter.report).not.toHaveBeenCalled()
     })
 
-    it('leaves Retry-After out when the header is missing or not a number', async () => {
-      fetchMock.mockResolvedValue(new Response('', { status: 429, headers: { 'retry-after': 'soon' } }))
+    // Only delay-seconds, a non-negative integer, is a delay; an HTTP date is left to the caller's default.
+    it.each(['soon', '7seconds', '7.5', '-1', ' ', 'Wed, 21 Oct 2026 07:28:00 GMT'])('leaves Retry-After out for %j', async (header) => {
+      fetchMock.mockResolvedValue(new Response('', { status: 429, headers: { 'retry-after': header } }))
 
       const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [429] }).catch(e => e)
 
       expect(error.response).toEqual({ status: 429, data: {} })
+    })
+
+    it('reads a Retry-After of 0', async () => {
+      fetchMock.mockResolvedValue(new Response('', { status: 429, headers: { 'retry-after': '0' } }))
+
+      const error = await fetchPost('/api/showcase/datasets', {}, { callerHandledStatuses: [429] }).catch(e => e)
+
+      expect(error.response).toEqual({ status: 429, data: {}, retryAfterSeconds: 0 })
     })
 
     it('keeps the status and Retry-After when the JSON error body is not an object', async () => {
