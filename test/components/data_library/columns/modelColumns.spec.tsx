@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react'
 import { makeMockParams, makeRenderCellHelper } from './columnTestUtils'
 import { makeModelColumns } from 'src/components/data_library/columns/modelColumns'
 import { ModelAsset } from 'src/types/library'
+import { DataUseSummary } from 'src/types/model'
 
 const makeRow = (overrides: Partial<ModelAsset> = {}): ModelAsset => ({
   modelId: 1,
@@ -157,14 +158,43 @@ describe('makeModelColumns — Tags column', () => {
   })
 })
 
+const summary: DataUseSummary = {
+  primary: [{ code: 'HMB', description: 'Health/medical/biomedical research' }],
+  secondary: [{ code: 'NPU', description: 'Not-for-profit use only' }],
+}
+
+describe('makeModelColumns — Access Management column', () => {
+  it('renders the access management pill', () => {
+    renderCell('accessManagement', 'controlled', { accessManagement: 'controlled' })
+    expect(screen.getByText('via DUOS')).toBeInTheDocument()
+  })
+
+  it('renders an empty cell when access management is absent', () => {
+    const col = makeModelColumns().find(c => c.field === 'accessManagement')!
+    expect(col.renderCell!(mockParams(undefined, { accessManagement: undefined }))).toBeNull()
+  })
+})
+
+describe('makeModelColumns — Data Use column', () => {
+  it('renders one chip with the data use codes', () => {
+    renderCell('dataUse', undefined, { dataUse: summary })
+    expect(screen.getByText('HMB-NPU')).toBeInTheDocument()
+  })
+
+  it('renders an empty cell when the row has no data use', () => {
+    const col = makeModelColumns().find(c => c.field === 'dataUse')!
+    expect(col.renderCell!(mockParams(undefined, { dataUse: undefined }))).toBeNull()
+  })
+})
+
 describe('makeModelColumns — column structure', () => {
-  it('returns 9 column definitions', () => {
-    expect(makeModelColumns()).toHaveLength(9)
+  it('returns 11 column definitions', () => {
+    expect(makeModelColumns()).toHaveLength(11)
   })
 
   it('defines expected fields', () => {
     const fields = makeModelColumns().map(c => c.field)
-    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'format', 'license', 'cloud', 'maintainer', 'url', 'tags'])
+    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'accessManagement', 'dataUse', 'format', 'license', 'cloud', 'maintainer', 'url', 'tags'])
   })
 
   it('marks url and tags as non-sortable', () => {

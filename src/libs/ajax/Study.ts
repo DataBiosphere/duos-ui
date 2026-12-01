@@ -1,6 +1,8 @@
 import { Config } from 'src/libs/config'
 import { fetchGet } from 'src/libs/ajax/fetchAdapter'
+import { toAssetDataUseFields } from 'src/libs/assetDataUse'
 import {
+  AssetDataUseWire,
   ClinicalTrialAsset,
   FundingResourceAsset,
   IntellectualPropertyAsset,
@@ -16,6 +18,12 @@ const assetsUrl = async (studyId: number | string, path: string): Promise<string
 
 const getAssets = async <T>(studyId: number | string, path: string): Promise<T[]> =>
   (await fetchGet<T[]>(await assetsUrl(studyId, path), Config.authOpts())).data
+
+/** The endpoint sends the raw `DataUse` with its summary; the row needs the summary in `dataUse`. */
+const getDataUseAssets = async <T extends object>(studyId: number | string, path: string): Promise<T[]> => {
+  const assets = await getAssets<Omit<T, keyof AssetDataUseWire> & AssetDataUseWire>(studyId, path)
+  return assets.map(asset => ({ ...asset, ...toAssetDataUseFields(asset) }) as T)
+}
 
 export const Study = {
   /**
@@ -62,9 +70,9 @@ export const Study = {
     return res.data
   },
 
-  getModels: (studyId: number | string) => getAssets<ModelAsset>(studyId, 'models'),
+  getModels: (studyId: number | string) => getDataUseAssets<ModelAsset>(studyId, 'models'),
 
-  getWorkspaces: (studyId: number | string) => getAssets<WorkspaceAsset>(studyId, 'workspaces'),
+  getWorkspaces: (studyId: number | string) => getDataUseAssets<WorkspaceAsset>(studyId, 'workspaces'),
 
   getPresentations: (studyId: number | string) => getAssets<PresentationAsset>(studyId, 'presentations'),
 

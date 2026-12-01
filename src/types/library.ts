@@ -2,7 +2,7 @@
  * Type definitions for the Data Library feature
  */
 import { SnapshotSummaryModel } from 'src/types/tdrModel'
-import { AiModel, Biospecimen, ClinicalTrial, IntellectualProperty, Presentation, Publication, FundingResource, Workspace } from 'src/types/model'
+import { AccessManagementType, AiModel, Biospecimen, ClinicalTrial, DataUse, DataUseSummary, IntellectualProperty, Presentation, Publication, FundingResource, Workspace } from 'src/types/model'
 
 export enum AssetType {
   STUDIES = 'studies',
@@ -299,14 +299,30 @@ export interface LibraryFooterProps {
   onApplyForAccess: () => void
 }
 
-export interface ModelAsset extends Omit<AiModel, 'studyId' | 'modelId'> {
+/**
+ * How Consent sends the data use of a model or workspace, from the index and from the study asset
+ * endpoints alike: the submitted `DataUse` as it is stored, plus the summary computed from it.
+ */
+export interface AssetDataUseWire {
+  accessManagement?: AccessManagementType | null
+  dataUse?: DataUse | null
+  dataUseSummary?: DataUseSummary | null
+}
+
+/** The data use fields of a library row, in the shape the shared Data Use column reads. */
+export interface AssetDataUseFields {
+  accessManagement?: AccessManagementType
+  dataUse?: DataUseSummary
+}
+
+export interface ModelAsset extends Omit<AiModel, 'studyId' | 'modelId' | 'dataUse' | 'accessManagement'>, AssetDataUseFields {
   modelId: number
   studyId: number
   studyName: string
   duosIdentifier?: string
 }
 
-export interface WorkspaceAsset extends Omit<Workspace, 'studyId' | 'workspaceId'> {
+export interface WorkspaceAsset extends Omit<Workspace, 'studyId' | 'workspaceId' | 'dataUse' | 'accessManagement'>, AssetDataUseFields {
   workspaceId: number
   studyId: number
   studyName: string

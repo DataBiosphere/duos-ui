@@ -96,6 +96,43 @@ describe('Study', () => {
     })
   })
 
+  /**
+   * The asset endpoints return the submitted DataUse with the summary Consent computes from it.
+   * The data use chip reads a summary from `dataUse`, so the raw object must not reach the row.
+   */
+  describe.each([
+    ['getModels', 'models', Study.getModels],
+    ['getWorkspaces', 'workspaces', Study.getWorkspaces],
+  ] as const)('%s', (_name, path, getAssets) => {
+    const summary = { primary: [{ code: 'HMB', description: 'Health/medical/biomedical research' }] }
+
+    it('requests the study\'s assets', async () => {
+      await getAssets(42)
+
+      expect(fetchGet).toHaveBeenCalledWith(`https://duos.example.org/api/dataset/study/42/assets/${path}`, headers)
+    })
+
+    it('puts the data use summary in dataUse', async () => {
+      vi.mocked(fetchGet).mockResolvedValueOnce({
+        data: [{ name: 'An asset', accessManagement: 'open', dataUse: { hmbResearch: true }, dataUseSummary: summary }],
+      })
+
+      const [asset] = await getAssets(42)
+
+      expect(asset.dataUse).toEqual(summary)
+      expect(asset.accessManagement).toBe('open')
+      expect(asset.name).toBe('An asset')
+    })
+
+    it('leaves dataUse empty when the asset has no summary', async () => {
+      vi.mocked(fetchGet).mockResolvedValueOnce({ data: [{ name: 'An asset', dataUse: { hmbResearch: true } }] })
+
+      const [asset] = await getAssets(42)
+
+      expect(asset.dataUse).toBeUndefined()
+    })
+  })
+
   describe('getPublications', () => {
     it('requests the study\'s publications', async () => {
       vi.mocked(fetchGet).mockResolvedValueOnce({ data: [] })

@@ -149,6 +149,26 @@ describe('workspaceAsset — buildQuery', () => {
 })
 
 describe('workspaceAsset — transformResponse', () => {
+  /**
+   * The index keeps the submitted DataUse and adds the summary Consent computes from it. The
+   * shared data use chip reads a summary from `dataUse`, so the row carries the summary there.
+   */
+  it('puts the indexed data use summary and access management on the row', () => {
+    const summary = { primary: [{ code: 'HMB', description: 'Health/medical/biomedical research' }] }
+    const bucket = makeBucket(1, [{ workspaceId: 5 }])
+    const entry = bucket.study_details!.hits!.hits![0]._source!.study!.assets!.workspaces![0]
+    Object.assign(entry, { accessManagement: 'controlled', dataUse: { hmbResearch: true }, dataUseSummary: summary })
+    const row = workspaceAsset.transformResponse(makeResponse([bucket]), pagination).items[0] as WorkspaceAsset
+    expect(row.dataUse).toEqual(summary)
+    expect(row.accessManagement).toBe('controlled')
+  })
+
+  it('leaves data use and access management empty when the entry has neither', () => {
+    const row = workspaceAsset.transformResponse(makeResponse([makeBucket(1, [{ workspaceId: 5 }])]), pagination).items[0] as WorkspaceAsset
+    expect(row.dataUse).toBeUndefined()
+    expect(row.accessManagement).toBeUndefined()
+  })
+
   it('returns empty items for an empty response', () => {
     const result = workspaceAsset.transformResponse(makeResponse([]), pagination)
     expect(result.items).toHaveLength(0)
