@@ -43,9 +43,9 @@ Set them for each kind of environment as follows:
 | Environment | Points to | Why |
 | ----------- | --------- | --- |
 | Production | Production Consent | Showcase configs list production identifiers. |
-| Content preview (local, to review a showcase PR) | Production Consent | `DUOS-` identifiers come from a sequence in each environment, so only production resolves them. The preview is read-only: authenticated DUOS handoffs (search, dataset detail, data access requests) stay off, because the lookup and `apiUrl` name different Consents (`showcaseHandoffsEnabled`). A reviewer never sends a production identifier to another backend. See Step 6 in [data-showcase.md](data-showcase.md). |
+| Content preview (local, to review a showcase PR) | Not used | `DUOS-` identifiers come from a sequence in each environment, so a registry entry outside production makes no lookup and opens no handoff: the preview shows its layout only (DT-4565). A reviewer never sends a production identifier to another backend. See Step 6 in [data-showcase.md](data-showcase.md). |
 | Functional test (request flows) | The local Consent | Synthetic datasets seeded in the local database (consent's `scripts/seed-showcase-fixture.sh`) and the `request-flow-fixture` showcase. The lookup and the handoffs read the same database. Dev and staging have no seeded fixture. |
-| Local development | Dev Consent (`.env.example`) | Change it to production to preview real content. |
+| Local development | Dev Consent (`.env.example`) | Outside production, only catalog fixture showcases (the e2e build's) make lookups. |
 
 A missing setting fails visibly. In BFF mode the route answers 503 `{"error":"upstream_not_configured"}`.
 In legacy mode the client fails with `not_configured` before it sends a request.
