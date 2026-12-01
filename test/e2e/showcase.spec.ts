@@ -159,6 +159,15 @@ test.describe('the open access datasets shelf (S3.3)', () => {
   })
 })
 
+/**
+ * A lookup that starts puts its shelf in the loading state, which renders the shelf, in the same
+ * effect that sends the request. Two frames after the heading, those effects have run, so a page
+ * with no shelf on it started no lookup.
+ */
+const expectNoLookupStarted = async (page: Page) => {
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
 // DT-4565. A registry config lists production identifiers, so outside production its page shows
 // its layout only. `legacy` serves `env: 'prod'` and `chromium` the build's `dev`.
 test.describe('a registry entry', () => {
@@ -179,9 +188,7 @@ test.describe('a registry entry', () => {
       expect(lookups.length).toBeGreaterThan(0)
     }
     else {
-      // The page would start its lookups as it mounts; the header's polling keeps the network busy,
-      // so give a missing request a fixed time to show up.
-      await page.waitForTimeout(1_000)
+      await expectNoLookupStarted(page)
       await expect(shelf).toHaveCount(0)
       expect(lookups).toEqual([])
     }
