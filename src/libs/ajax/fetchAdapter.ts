@@ -229,10 +229,10 @@ const parseErrorData = async (res: Response): Promise<ErrorData> => {
   }
 }
 
-/** Seconds from a numeric Retry-After header, or undefined. */
+/** Seconds from a Retry-After header in delay-seconds form (digits only), or undefined. */
 const retryAfterSeconds = (res: Response): number | undefined => {
-  const seconds = Number.parseInt(res.headers.get('retry-after') ?? '', 10)
-  return Number.isNaN(seconds) ? undefined : seconds
+  const header = res.headers.get('retry-after')?.trim() ?? ''
+  return /^\d+$/.test(header) ? Number(header) : undefined
 }
 
 // Throws with an axios-like structure for compatibility.
@@ -346,6 +346,8 @@ async function fetchRequest<T>(
       resetCsrfToken()
       return fetchRequest<T>(options, true)
     }
+    // Returned, not awaited: an HTTP error must reach the caller as it is, not through the
+    // network-error reporting below.
     return handleResponse<T>(res, fullUrl, responseType, method, callerHandledStatuses)
   }
   catch (error) {
