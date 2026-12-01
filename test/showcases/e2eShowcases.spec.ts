@@ -37,6 +37,12 @@ describe('synthetic e2e showcases', () => {
     expect(findShowcase({ route: 'key', key: synthetic.E2E_HIDDEN.key }, sources)).toEqual({ status: 'not-found' })
   })
 
+  it('list every entry as a catalog fixture except the registry stand-in', () => {
+    const keys = synthetic.showcaseEntries.map(entry => entry.key).filter(key => key !== synthetic.E2E_REGISTRY_STAND_IN.key)
+    expect([...synthetic.catalogFixtureKeys].sort()).toEqual(keys.sort())
+    expect(synthetic.showcaseEntries).toContainEqual(synthetic.E2E_REGISTRY_STAND_IN)
+  })
+
   it('serve the hidden entry in a non-production preview', () => {
     const sources = { entries: synthetic.showcaseEntries, configs: synthetic.showcaseConfigs, retiredKeys: synthetic.retiredShowcaseKeys, enabled: true, showHidden: true }
     expect(findShowcase({ route: 'key', key: synthetic.E2E_HIDDEN.key }, sources)).toMatchObject({ status: 'found', entry: synthetic.E2E_HIDDEN })

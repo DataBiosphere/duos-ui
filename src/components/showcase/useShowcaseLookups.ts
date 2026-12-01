@@ -111,12 +111,15 @@ const rebuildEditorial = (items: readonly string[], response: IdentifiersRespons
 const asLookupError = (error: unknown): ShowcaseLookupError =>
   error instanceof ShowcaseLookupError ? error : new ShowcaseLookupError('network', 'Showcase lookup failed', { cause: error })
 
+/** With `enabled` false the plan is empty: no requests, no shelf states and no hero state, so the
+ * page renders its layout only (DT-4565). */
 export function useShowcaseLookups(
   config: Pick<ShowcaseConfigInput | ShowcaseConfig, 'sections'>,
   implemented: readonly SectionKey[],
+  enabled = true,
 ): ShowcaseLookups {
   // A page may pass a fresh config object on every render; only a change in requests re-fetches.
-  const planKey = JSON.stringify(planShowcaseLookups(config, implemented))
+  const planKey = JSON.stringify(enabled ? planShowcaseLookups(config, implemented) : [])
   const plan = useMemo(() => JSON.parse(planKey) as PlannedRequest[], [planKey])
 
   // Each state records the plan it answers, so a previous config's result never shows for this one.

@@ -161,18 +161,34 @@ describe('findShowcase', () => {
 })
 
 describe('loadShowcase', () => {
-  const loadWith = async (
-    isShowcaseEnabled: () => Promise<boolean>,
-    isShowcaseHandoffsEnabled = () => Promise.resolve(false),
-    isShowcaseHiddenPreviewEnabled = () => Promise.resolve(false),
+  const on = () => Promise.resolve(true)
+  const off = () => Promise.resolve(false)
+  const unreadable = () => Promise.reject(new Error('config.json unavailable'))
+
+  interface LoadOptions {
+    isShowcaseEnabled?: () => Promise<boolean>
+    isShowcaseHandoffsEnabled?: () => Promise<boolean>
+    isShowcaseHiddenPreviewEnabled?: () => Promise<boolean>
+    isProductionEnv?: () => Promise<boolean>
+    catalogFixtureKeys?: readonly string[]
+    key?: string
+  }
+
+  const loadWith = async ({
+    isShowcaseEnabled = on,
+    isShowcaseHandoffsEnabled = off,
+    isShowcaseHiddenPreviewEnabled = off,
+    isProductionEnv = on,
+    catalogFixtureKeys = [],
     key = 'example-partner',
-  ) => {
+  }: LoadOptions = {}) => {
     vi.resetModules()
-    vi.doMock('src/libs/config', () => ({ isShowcaseEnabled, isShowcaseHandoffsEnabled, isShowcaseHiddenPreviewEnabled }))
+    vi.doMock('src/libs/config', () => ({ isShowcaseEnabled, isShowcaseHandoffsEnabled, isShowcaseHiddenPreviewEnabled, isProductionEnv }))
     vi.doMock('src/showcases', () => ({
       showcaseEntries: [partner, hidden],
       showcaseConfigs: { 'example-partner': partnerConfig, 'hidden-partner': {} },
       retiredShowcaseKeys: [],
+      catalogFixtureKeys,
     }))
     const { loadShowcase } = await import('src/components/showcase/loadShowcase')
     return loadShowcase({ route: 'key', key })
@@ -185,37 +201,58 @@ describe('loadShowcase', () => {
   })
 
   it('finds a showcase in the index when config.json turns the flag on', async () => {
-    expect(await loadWith(() => Promise.resolve(true))).toEqual({
+    expect(await loadWith()).toEqual({
       status: 'found',
       entry: partner,
       config: ShowcaseConfigSchema.parse(resolveShowcase(partnerConfig)),
       handoffsEnabled: false,
+      lookupsEnabled: true,
     })
   })
 
   it.each([
-    ['on', () => Promise.resolve(true), true],
-    ['off', () => Promise.resolve(false), false],
-    ['unreadable', () => Promise.reject(new Error('config.json unavailable')), false],
+    ['on', on, true],
+    ['off', off, false],
+    ['unreadable', unreadable, false],
   ])('reports handoffs %s from the environment binding', async (_label, isShowcaseHandoffsEnabled, expected) => {
-    const result = await loadWith(() => Promise.resolve(true), isShowcaseHandoffsEnabled)
+    const result = await loadWith({ isShowcaseHandoffsEnabled })
     expect(result.status === 'found' && result.handoffsEnabled).toBe(expected)
   })
 
+  // DT-4565: a registry config lists production identifiers, so only production looks them up.
+  it.each([
+    ['production', on, true],
+    ['another environment', off, false],
+    ['an unreadable config', unreadable, false],
+  ])('in %s, a registry entry makes lookups and opens handoffs only in production', async (_label, isProductionEnv, expected) => {
+    const result = await loadWith({ isShowcaseHandoffsEnabled: on, isProductionEnv })
+    expect(result).toMatchObject({ status: 'found', lookupsEnabled: expected, handoffsEnabled: expected })
+  })
+
+  it('lets a catalog fixture entry make lookups and open handoffs outside production', async () => {
+    const result = await loadWith({ isShowcaseHandoffsEnabled: on, isProductionEnv: off, catalogFixtureKeys: ['example-partner'] })
+    expect(result).toMatchObject({ status: 'found', lookupsEnabled: true, handoffsEnabled: true })
+  })
+
+  it('keeps handoffs off for a catalog fixture entry while the binding flag is off', async () => {
+    const result = await loadWith({ isProductionEnv: off, catalogFixtureKeys: ['example-partner'] })
+    expect(result).toMatchObject({ status: 'found', lookupsEnabled: true, handoffsEnabled: false })
+  })
+
   it('finds nothing when config.json leaves the flag off', async () => {
-    expect(await loadWith(() => Promise.resolve(false))).toEqual(NOT_FOUND)
+    expect(await loadWith({ isShowcaseEnabled: off })).toEqual(NOT_FOUND)
   })
 
   it.each([
-    ['a non-production environment', () => Promise.resolve(true), 'found'],
-    ['production', () => Promise.resolve(false), 'not-found'],
-    ['an unreadable config', () => Promise.reject(new Error('config.json unavailable')), 'not-found'],
+    ['a non-production environment', on, 'found'],
+    ['production', off, 'not-found'],
+    ['an unreadable config', unreadable, 'not-found'],
   ])('answers a hidden key in %s with %s', async (_label, isShowcaseHiddenPreviewEnabled, expected) => {
-    const result = await loadWith(() => Promise.resolve(true), undefined, isShowcaseHiddenPreviewEnabled, 'hidden-partner')
+    const result = await loadWith({ isShowcaseHiddenPreviewEnabled, key: 'hidden-partner' })
     expect(result.status).toBe(expected)
   })
 
   it('treats a config that fails to load as the flag being off', async () => {
-    expect(await loadWith(() => Promise.reject(new Error('config.json unavailable')))).toEqual(NOT_FOUND)
+    expect(await loadWith({ isShowcaseEnabled: unreadable })).toEqual(NOT_FOUND)
   })
 })

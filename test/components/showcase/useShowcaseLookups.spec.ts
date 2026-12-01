@@ -86,6 +86,18 @@ describe('useShowcaseLookups', () => {
     expect(result.current).toEqual({ datasets: {} })
   })
 
+  it('makes no request, and exposes no shelf or hero state, while lookups are off', () => {
+    const config = page({
+      'latest-data-releases': { enabled: true, ranking: 'newest' },
+      'open-access-datasets': { enabled: true, items: ['DUOS-000201'] },
+      'hero': { enabled: true, intro: '', stats: ['studies', 'datasets'], announcements: [], onboarding: [], primaryCtas: [] },
+    })
+    const { result } = renderHook(() => useShowcaseLookups(config, ['hero', ...DATASET_KEYS], false))
+
+    expect(lookup).not.toHaveBeenCalled()
+    expect(result.current).toEqual({ datasets: {} })
+  })
+
   it('exposes a failure and re-issues only that request on retry', async () => {
     const real = createShowcaseCatalogMock(ROWS)
     lookup.mockImplementation(request => request.mode === 'stats'

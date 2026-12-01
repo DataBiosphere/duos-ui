@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
-import { E2E_FLAGSHIP, E2E_HIDDEN, E2E_PARTNER } from './showcase/entries'
+import { E2E_FLAGSHIP, E2E_HIDDEN, E2E_PARTNER, E2E_REGISTRY_STAND_IN } from './showcase/entries'
 import { bannerFeed, collectViolations, drainViolations, expectServerPolicy } from './support/csp'
 
 // The public showcase pages (DT-4424), served from the synthetic index that `pnpm run build:e2e`
@@ -156,6 +156,35 @@ test.describe('the open access datasets shelf (S3.3)', () => {
     await expect(shelf.getByRole('heading', { level: 2, name: 'Open access datasets' })).toBeVisible()
     await expect(shelf.getByRole('article')).toHaveCount(1)
     await expect(shelf.getByRole('link', { name: 'Open provider site' })).toHaveAttribute('href', 'https://example.org/open-cohort')
+  })
+})
+
+// DT-4565. A registry config lists production identifiers, so outside production its page shows
+// its layout only. `legacy` serves `env: 'prod'` and `chromium` the build's `dev`.
+test.describe('a registry entry', () => {
+  const openCohort = { identifier: 'DUOS-000902', title: 'Synthetic Open Cohort', accessManagement: 'open', dacName: null, consentCodes: ['GRU'], participantCount: null, availableDate: '2026-09-01', accessUrl: 'https://example.org/open-cohort' }
+
+  test('makes lookups in production only', async ({ page }, testInfo) => {
+    const lookups: string[] = []
+    page.on('request', (sent) => {
+      if (sent.method() === 'POST' && new URL(sent.url()).pathname.endsWith('/showcase/datasets')) lookups.push(sent.url())
+    })
+    await stubLookup(page, 'open-access-datasets', () => ({ status: 200, body: { datasets: [openCohort] } }))
+    await page.goto(`/showcase/${E2E_REGISTRY_STAND_IN.key}`)
+    await expect(showcaseHeading(page)).toHaveText(E2E_REGISTRY_STAND_IN.title)
+    const shelf = page.locator('#open-access-datasets')
+
+    if (testInfo.project.name === 'legacy') {
+      await expect(shelf.getByRole('article')).toHaveCount(1)
+      expect(lookups.length).toBeGreaterThan(0)
+    }
+    else {
+      // The page would start its lookups as it mounts; the header's polling keeps the network busy,
+      // so give a missing request a fixed time to show up.
+      await page.waitForTimeout(1_000)
+      await expect(shelf).toHaveCount(0)
+      expect(lookups).toEqual([])
+    }
   })
 })
 

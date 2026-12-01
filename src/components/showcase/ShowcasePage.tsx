@@ -50,5 +50,12 @@ export const ShowcasePage = ({ route }: ShowcasePageProps) => {
   // Loading reads config.json, usually cached; render nothing for that moment rather than a spinner.
   if (!result) return null
   if (!found) return <NotFound />
-  return <ShowcaseTemplate entry={found.entry} config={found.config} handoffs={{ enabled: found.handoffsEnabled, signedIn }} />
+  return (
+    <ShowcaseTemplate
+      entry={found.entry}
+      config={found.config}
+      handoffs={{ enabled: found.handoffsEnabled, signedIn }}
+      lookupsEnabled={found.lookupsEnabled}
+    />
+  )
 }
