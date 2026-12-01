@@ -16,7 +16,7 @@ import React, { type FormEvent, useContext, useId, useLayoutEffect, useRef, useS
 import { Box, Button, Link, Stack, TextField, Typography } from '@mui/material'
 import { useNavigate } from 'react-router'
 import { librarySearchPath, ShowcaseHandoffsContext } from 'src/components/showcase/handoffs'
-import { ShowcaseLink, SIGN_IN_REQUIRED_TEXT } from 'src/components/showcase/primitives/ShowcaseLink'
+import { ShowcaseLink } from 'src/components/showcase/primitives/ShowcaseLink'
 import type { SectionRendererProps } from 'src/components/showcase/sectionRegistry'
 import { type Logo, shownLogos } from 'src/components/showcase/sections/mastheadLogos'
 import { ShowcasePageInfoContext, type SubNavLink } from 'src/components/showcase/showcaseTemplateContract'
@@ -122,14 +122,13 @@ const searchButtonSx = {
 /** Search hands off to the signed-in data library with the text as its `query`. A native GET form,
  * so it works the same before the router takes over; with the router it navigates in place. */
 const LibrarySearch = () => {
-  const { enabled, signedIn } = useContext(ShowcaseHandoffsContext)
+  const { enabled } = useContext(ShowcaseHandoffsContext)
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const inputId = useId()
   // TextField gives its helper text this id and puts it in the input's aria-describedby.
   const noteId = `${inputId}-helper-text`
-  const showNote = !enabled || !signedIn
-  const noteText = enabled ? SIGN_IN_REQUIRED_TEXT : SEARCH_UNAVAILABLE_TEXT
+  const showNote = !enabled
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -154,7 +153,7 @@ const LibrarySearch = () => {
         value={text}
         onChange={event => setText(event.target.value)}
         disabled={!enabled}
-        helperText={showNote ? noteText : undefined}
+        helperText={showNote ? SEARCH_UNAVAILABLE_TEXT : undefined}
         slotProps={{ htmlInput: { 'aria-label': SEARCH_LABEL } }}
         sx={searchFieldSx}
       />

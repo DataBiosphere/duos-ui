@@ -1,5 +1,5 @@
 /**
- * Decides which showcase a public route renders (DT-4353, S3.1). `/data` is the flagship and
+ * Decides which showcase a showcase route renders (DT-4353, S3.1). `/data` is the flagship and
  * `/showcase/:key` is any other live entry. Every refusal is the same `not-found`, so a hidden key
  * can't be told apart from an unknown one (delivery plan section 3: unknown or hidden keys render
  * the standard not-found page). The one exception is a preview: in a non-production environment a
@@ -9,10 +9,10 @@
  * The resolved config is parsed with `ShowcaseConfigSchema`. The CI guard rejects a config that
  * fails it, so a failure here is a bug: it is logged and the route is not found.
  */
-import { isShowcaseEnabled, isShowcaseHandoffsEnabled, isShowcaseHiddenPreviewEnabled } from 'src/libs/config'
+import { isProductionEnv, isShowcaseEnabled, isShowcaseHiddenPreviewEnabled } from 'src/libs/config'
 import { resolveShowcase } from 'src/showcases/defaults'
 import { ShowcaseConfigSchema } from 'src/showcases/schema'
-import { retiredShowcaseKeys, showcaseConfigs, showcaseEntries } from 'src/showcases'
+import { catalogFixtureKeys, retiredShowcaseKeys, showcaseConfigs, showcaseEntries } from 'src/showcases'
 import { SHOWCASE_KEY_PATTERN, type RegistryEntry, type ShowcaseConfig, type ShowcasePartialInput } from 'src/types/showcase'
 
 /** The flagship route (`/data`) or a keyed route (`/showcase/:key`, the key as the URL gave it). */
@@ -20,9 +20,13 @@ export type ShowcaseRouteMatch = { route: 'flagship' } | { route: 'key', key: st
 
 export type ShowcaseLoadResult = { status: 'found', entry: RegistryEntry, config: ShowcaseConfig } | { status: 'not-found' }
 
-/** What a showcase route renders: `findShowcase`'s answer plus the environment binding
- * (`isShowcaseHandoffsEnabled`), so the page's first render already knows if handoffs open. */
-export type ShowcasePageResult = (Extract<ShowcaseLoadResult, { status: 'found' }> & { handoffsEnabled: boolean }) | { status: 'not-found' }
+/**
+ * What a showcase route renders: `findShowcase`'s answer plus the environment binding, so the
+ * page's first render already knows if lookups run and handoffs open. A config lists production
+ * identifiers, so outside production a registry entry renders its layout only: no lookups and no
+ * handoffs (DT-4565). A catalog fixture entry names this environment's own datasets and keeps both.
+ */
+export type ShowcasePageResult = (Extract<ShowcaseLoadResult, { status: 'found' }> & { handoffsEnabled: boolean, lookupsEnabled: boolean }) | { status: 'not-found' }
 
 export type ShowcaseSources = {
   entries: readonly RegistryEntry[]
@@ -72,13 +76,18 @@ export const findShowcase = (match: ShowcaseRouteMatch, sources: ShowcaseSources
 }
 
 /** `findShowcase` over the real index and the config.json settings. A config that fails to load
- * counts as the rollout flag and the handoffs being off, and as production for hidden entries. */
+ * counts as the rollout flag, the lookups and the handoffs being off, and as production for hidden
+ * entries. */
 export const loadShowcase = async (match: ShowcaseRouteMatch): Promise<ShowcasePageResult> => {
-  const [enabled, handoffsEnabled, showHidden] = await Promise.all([
+  const [enabled, showHidden, production] = await Promise.all([
     isShowcaseEnabled().catch(() => false),
-    isShowcaseHandoffsEnabled().catch(() => false),
     isShowcaseHiddenPreviewEnabled().catch(() => false),
+    isProductionEnv().catch(() => false),
   ])
   const result = findShowcase(match, { entries: showcaseEntries, configs: showcaseConfigs, retiredKeys: retiredShowcaseKeys, enabled, showHidden })
-  return result.status === 'found' ? { ...result, handoffsEnabled } : result
+  if (result.status !== 'found') return result
+  // The lookup reads this environment's own Consent, so the identifiers it shows name this
+  // environment's records, and a handoff to them is safe wherever lookups run.
+  const lookupsEnabled = production || catalogFixtureKeys.includes(result.entry.key)
+  return { ...result, lookupsEnabled, handoffsEnabled: lookupsEnabled }
 }
