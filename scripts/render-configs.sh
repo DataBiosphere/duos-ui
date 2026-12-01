@@ -59,10 +59,12 @@ AZURE_CLIENT_ID_DEFAULT="a0e99acd-7b8d-400d-a1d3-60e497495806"
 # The consent database is named `consent` in every environment.
 DB_NAME_DEFAULT="consent"
 AZURE_ISSUER_URL_DEFAULT="https://terradevb2c.b2clogin.com/terradevb2c.onmicrosoft.com/v2.0/.well-known/openid-configuration?p=b2c_1a_signup_signin_duos_dev"
-# Both redirect URIs are registered in B2C. These defaults (no port) match the
-# docker compose modes. For `pnpm run start:server`, which serves the BFF on
-# port 3000, use https://local.dsde-dev.broadinstitute.org:3000 instead.
-# `pnpm start` runs Vite only, has no auth callback, and needs neither.
+# These defaults (no port) are registered in B2C. They match docker compose and
+# `pnpm run start:bff`, which both serve on port 443 (see DEVNOTES.md, "Run
+# with the BFF enabled"). `pnpm run start:server` alone serves on port 3000 and
+# needs the https://local.dsde-dev.broadinstitute.org:3000 variants; B2C must
+# have each URI. `pnpm start` runs Vite only, has no auth callback, and needs
+# neither.
 OAUTH_REDIRECT_URI_DEFAULT="https://local.dsde-dev.broadinstitute.org/auth/callback"
 POST_LOGOUT_REDIRECT_URI_DEFAULT="https://local.dsde-dev.broadinstitute.org/post-logout"
 API_URL_DEFAULT="https://consent.dsde-dev.broadinstitute.org"

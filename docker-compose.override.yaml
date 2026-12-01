@@ -1,9 +1,9 @@
-# Mode 1 — standalone. Auto-merged by Compose whenever this file sits next to
+# Bundled Postgres method. Auto-merged by Compose whenever this file sits next to
 # docker-compose.yaml and you run `docker compose` without explicit -f flags.
 # Adds a bundled Postgres that stands in for the consent Cloud SQL instance,
 # so the BFF talks to a real database entirely within this stack, without
 # reaching dev or needing a local `consent` checkout. Mirrors the `sqlproxy`
-# service in consent/config. See docker-compose.consent.yaml for the other mode.
+# service in consent/config. See docker-compose.consent.yaml for the local consent stack method.
 #
 # REQUIRED before first start: place a consent database dump (which includes
 # the BFF `user_sessions` table) at config/consentdb.sql — the file is

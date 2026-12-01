@@ -1,4 +1,4 @@
-# Mode 2 — against a local `consent` compose stack instead of the bundled
+# Local consent stack method — against a local `consent` compose stack instead of the bundled
 # Postgres. Only merged in when explicitly passed via -f (see the run
 # instructions in docker-compose.yaml) — doing so opts out of Compose's
 # automatic docker-compose.override.yaml merge, so the bundled `db` service is
