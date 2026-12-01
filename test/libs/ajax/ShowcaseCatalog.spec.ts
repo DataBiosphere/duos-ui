@@ -1,12 +1,19 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { lookupShowcaseDatasets, ShowcaseLookupError } from 'src/libs/ajax/ShowcaseCatalog'
 import { Config } from 'src/libs/config'
+import { ErrorReporter } from 'src/libs/ErrorReporter'
 import type { LookupRequestInput } from 'src/types/showcase'
 import { lookupExamples, type LookupExample } from '../../fixtures/showcase/contracts'
 
-const SHOWCASE_ORIGIN = 'https://consent.dsde-prod.broadinstitute.org'
-const LEGACY_URL = `${SHOWCASE_ORIGIN}/showcase/datasets`
-const BFF_URL = '/public/showcase/datasets'
+vi.mock('src/libs/ErrorReporter', () => ({ ErrorReporter: { report: vi.fn() } }))
+vi.mock('src/libs/ajax/csrf', async importOriginal => ({
+  ...await importOriginal<typeof import('src/libs/ajax/csrf')>(),
+  getCsrfToken: vi.fn().mockResolvedValue('csrf-token'),
+}))
+
+const API_URL = 'https://consent.dsde-dev.broadinstitute.org'
+const LEGACY_URL = `${API_URL}/api/showcase/datasets`
+const BFF_URL = '/duos-api/api/showcase/datasets'
 
 const IDENTIFIERS: Extract<LookupRequestInput, { mode: 'identifiers' }> = { mode: 'identifiers', section: 'open-access-datasets', identifiers: ['DUOS-000123'] }
 
@@ -16,15 +23,20 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' }, ...init })
 }
 
+// reportError is not awaited; a macrotask lets its pending report land.
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
 describe('ShowcaseCatalog', () => {
   let fetchMock: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     fetchMock = vi.fn().mockResolvedValue(jsonResponse({ datasets: [] }))
     vi.stubGlobal('fetch', fetchMock)
+    vi.mocked(ErrorReporter.report).mockClear()
     vi.spyOn(Config, 'isBffEnabled').mockResolvedValue(false)
-    vi.spyOn(Config, 'getShowcaseApiUrl').mockResolvedValue(SHOWCASE_ORIGIN)
-    vi.spyOn(Config, 'getApiUrl').mockResolvedValue('https://consent.dsde-dev.broadinstitute.org')
+    vi.spyOn(Config, 'getApiUrl').mockImplementation(async () => (await Config.isBffEnabled() ? '/duos-api' : API_URL))
+    vi.spyOn(Config, 'getBardApiUrl').mockResolvedValue('https://bard.example.org')
+    vi.spyOn(Config, 'authOpts').mockReturnValue({ headers: { 'Authorization': 'Bearer user-token', 'Accept': 'application/json', 'X-App-ID': 'DUOS' } })
   })
 
   afterEach(() => {
@@ -35,62 +47,25 @@ describe('ShowcaseCatalog', () => {
   const lastInit = (): RequestInit => fetchMock.mock.calls.at(-1)?.[1] as RequestInit
   const lastHeaders = (): Record<string, string> => lastInit().headers as Record<string, string>
 
-  describe('routing', () => {
-    it('posts to the same-origin public proxy in BFF mode', async () => {
+  describe('the authenticated route (DT-4565)', () => {
+    it('posts to the BFF proxy for Consent in BFF mode, with the CSRF token and no bearer token', async () => {
       vi.mocked(Config.isBffEnabled).mockResolvedValue(true)
 
       await lookupShowcaseDatasets(IDENTIFIERS)
 
-      expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(fetchMock.mock.calls[0][0]).toBe(BFF_URL)
-      expect(Config.getShowcaseApiUrl).not.toHaveBeenCalled()
+      expect(lastHeaders()['X-CSRF-Token']).toBe('csrf-token')
+      expect(Object.keys(lastHeaders()).map(name => name.toLowerCase())).not.toContain('authorization')
     })
 
-    it('posts to the configured showcase origin in legacy mode', async () => {
+    it('posts to Consent with the user\'s token in legacy mode', async () => {
       await lookupShowcaseDatasets(IDENTIFIERS)
 
       expect(fetchMock.mock.calls[0][0]).toBe(LEGACY_URL)
       expect(lastInit().method).toBe('POST')
       expect(lastInit().body).toBe(JSON.stringify(IDENTIFIERS))
-    })
-
-    it('uses only the origin of the configured value', async () => {
-      vi.mocked(Config.getShowcaseApiUrl).mockResolvedValue(`${SHOWCASE_ORIGIN}/api/`)
-
-      await lookupShowcaseDatasets(IDENTIFIERS)
-
-      expect(fetchMock.mock.calls[0][0]).toBe(LEGACY_URL)
-    })
-
-    it.each([
-      ['unset', ''],
-      ['not a URL', 'consent.dsde-prod.broadinstitute.org'],
-      ['not http(s)', 'ftp://consent.dsde-prod.broadinstitute.org'],
-    ])('fails without a request when the legacy origin is %s, and never falls back to apiUrl', async (_, value) => {
-      vi.mocked(Config.getShowcaseApiUrl).mockResolvedValue(value)
-
-      const error = await lookupShowcaseDatasets(IDENTIFIERS).catch((e: unknown) => e)
-
-      expect(error).toBeInstanceOf(ShowcaseLookupError)
-      expect((error as ShowcaseLookupError).reason).toBe('not_configured')
-      expect(fetchMock).not.toHaveBeenCalled()
-      expect(Config.getApiUrl).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('no credentials and no session dependency', () => {
-    it.each([['BFF', true], ['legacy', false]])('omits credentials and sends no auth or CSRF header in %s mode', async (_, bff) => {
-      vi.mocked(Config.isBffEnabled).mockResolvedValue(bff)
-
-      await lookupShowcaseDatasets(IDENTIFIERS)
-
-      expect(lastInit().credentials).toBe('omit')
-      const names = Object.keys(lastHeaders()).map(name => name.toLowerCase())
-      expect(names).not.toContain('authorization')
-      expect(names).not.toContain('x-csrf-token')
+      expect(lastHeaders().Authorization).toBe('Bearer user-token')
       expect(lastHeaders()['Content-Type']).toBe('application/json')
-      // The only request is the lookup itself: no /auth/csrf-token fetch.
-      expect(fetchMock).toHaveBeenCalledTimes(1)
     })
 
     it('passes the abort signal through', async () => {
@@ -146,6 +121,8 @@ describe('ShowcaseCatalog', () => {
       expect(error.reason).toBe('http')
       expect(error.status).toBe(400)
       expect(error.message).toBe(message)
+      await settle()
+      expect(ErrorReporter.report).not.toHaveBeenCalled()
     })
 
     it('carries Retry-After on a 429 with no body', async () => {
@@ -153,8 +130,22 @@ describe('ShowcaseCatalog', () => {
 
       const error = await lookupShowcaseDatasets(IDENTIFIERS).catch((e: unknown) => e) as ShowcaseLookupError
 
+      expect(error.reason).toBe('http')
       expect(error.status).toBe(429)
       expect(error.retryAfterSeconds).toBe(17)
+      await settle()
+      expect(ErrorReporter.report).not.toHaveBeenCalled()
+    })
+
+    it('reports any other failed status, and carries it', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ message: 'down' }, { status: 503 }))
+
+      const error = await lookupShowcaseDatasets(IDENTIFIERS).catch((e: unknown) => e) as ShowcaseLookupError
+
+      expect(error).toBeInstanceOf(ShowcaseLookupError)
+      expect(error.reason).toBe('http')
+      expect(error.status).toBe(503)
+      await vi.waitFor(() => expect(ErrorReporter.report).toHaveBeenCalledOnce())
     })
 
     it('reports a network failure as a network error', async () => {

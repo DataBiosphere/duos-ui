@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { UNAUTHENTICATED_PATHS } from '../../../server/src/proxy/unauthenticatedPaths'
-import { bearerToken, HttpError, requestUrl, sendJson } from './http'
+import { bearerToken, HttpError, readBody, requestUrl, sendJson } from './http'
 import { defaultProfile, type ScenarioStore } from './scenarios'
-import { MOCK_ECHO_PATH } from './settings'
-import { serveShowcaseLookup } from './showcaseLookup'
+import { MOCK_AUTHENTICATED_LOOKUP_PATH, MOCK_ECHO_PATH } from './settings'
+import { answerLookup, serveShowcaseLookup } from './showcaseLookup'
 
 /**
  * A stand-in for the Consent API, for the specs that sign in through the mock
@@ -94,6 +94,11 @@ export function createConsentUpstream(options: { origin: string, store: Scenario
 
     if (request.method === 'GET' && url.pathname === '/api/user/me') {
       userMe(response, store, key)
+      return
+    }
+    if (request.method === 'POST' && url.pathname === MOCK_AUTHENTICATED_LOOKUP_PATH) {
+      const { status, body } = await answerLookup(await readBody(request))
+      sendJson(response, status, body)
       return
     }
     if (url.pathname === MOCK_ECHO_PATH) {

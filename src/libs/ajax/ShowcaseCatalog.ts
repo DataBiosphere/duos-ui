@@ -1,4 +1,5 @@
-import { BFF_PUBLIC_SHOWCASE_DATASETS_PATH, Config } from 'src/libs/config'
+import { fetchPost } from 'src/libs/ajax/fetchAdapter'
+import { Config } from 'src/libs/config'
 import {
   AllResponseSchema,
   IdentifiersResponseSchema,
@@ -14,13 +15,11 @@ import type {
 } from 'src/types/showcase'
 
 /**
- * Anonymous showcase catalog lookups (DT-4281). BFF mode posts to the
- * same-origin public proxy; legacy mode posts to the configured
- * `showcaseApiUrl` origin. Neither falls back to apiUrl or to mock data.
- *
- * Plain fetch, not fetchAdapter: the adapter signs a visitor out on a 401 from
- * the API host and reports every non-OK status. On this anonymous route a 429
- * or a 400 is an expected answer, and no response says anything about a session.
+ * Showcase catalog lookups as the signed-in user (DT-4565): Consent's `POST /api/showcase/datasets`
+ * through `fetchAdapter`, like any other `/api` call. In BFF mode the adapter sends the session
+ * cookie and CSRF token instead of the bearer header; in either mode a 401 signs the user out.
+ * A 400 and a 429 are expected answers here (the rate limit is one budget per user across `api/`,
+ * and a page makes one lookup per shelf), so the adapter leaves them unreported.
  */
 
 type LookupMode = LookupRequestInput['mode']
@@ -40,9 +39,12 @@ const RESPONSE_SCHEMAS = {
   stats: StatsResponseSchema,
 } as const
 
-const LOOKUP_PATH = '/showcase/datasets'
+const LOOKUP_PATH = '/api/showcase/datasets'
 
-export type ShowcaseLookupFailure = 'not_configured' | 'network' | 'http' | 'invalid_response'
+/** Statuses the page shows as an answer, not as a failure to report. */
+const EXPECTED_ERROR_STATUSES: readonly number[] = [400, 429]
+
+export type ShowcaseLookupFailure = 'network' | 'http' | 'invalid_response'
 
 export class ShowcaseLookupError extends Error {
   readonly reason: ShowcaseLookupFailure
@@ -60,62 +62,35 @@ export class ShowcaseLookupError extends Error {
   }
 }
 
-/** The legacy lookup URL, built from the configured value's origin only. */
-function legacyLookupUrl(configured: string): string {
-  let parsed: URL | undefined
+interface AdapterError {
+  message: string
+  response?: { status: number, retryAfterSeconds?: number }
+}
+
+/** The adapter's error as a lookup error: an HTTP status when a response arrived, else network. */
+const lookupError = (error: unknown): ShowcaseLookupError => {
+  const { message, response } = error as AdapterError
+  if (response === undefined) {
+    return new ShowcaseLookupError('network', 'Showcase lookup could not reach the server', { cause: error })
+  }
+  return new ShowcaseLookupError('http', message, { status: response.status, retryAfterSeconds: response.retryAfterSeconds, cause: error })
+}
+
+async function send(request: LookupRequestInput, signal?: AbortSignal): Promise<string> {
+  const { headers } = Config.authOpts()
   try {
-    parsed = new URL(configured)
-  }
-  catch {
-    parsed = undefined
-  }
-  if (parsed?.protocol !== 'https:' && parsed?.protocol !== 'http:') {
-    throw new ShowcaseLookupError('not_configured', 'showcaseApiUrl is not configured as an http(s) origin')
-  }
-  return `${parsed.origin}${LOOKUP_PATH}`
-}
-
-async function lookupUrl(): Promise<string> {
-  if (await Config.isBffEnabled()) {
-    return BFF_PUBLIC_SHOWCASE_DATASETS_PATH
-  }
-  return legacyLookupUrl(await Config.getShowcaseApiUrl())
-}
-
-async function errorMessage(res: Response): Promise<string> {
-  const fallback = `Showcase lookup failed with status ${res.status}`
-  if (!res.headers.get('content-type')?.includes('application/json')) return fallback
-  try {
-    const body = await res.json() as { message?: unknown }
-    return typeof body.message === 'string' ? body.message : fallback
-  }
-  catch {
-    return fallback
-  }
-}
-
-async function httpError(res: Response): Promise<ShowcaseLookupError> {
-  const retryAfter = Number.parseInt(res.headers.get('retry-after') ?? '', 10)
-  return new ShowcaseLookupError('http', await errorMessage(res), {
-    status: res.status,
-    retryAfterSeconds: Number.isNaN(retryAfter) ? undefined : retryAfter,
-  })
-}
-
-async function send(url: string, request: LookupRequestInput, signal?: AbortSignal): Promise<Response> {
-  try {
-    return await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(request),
-      credentials: 'omit',
+    const { data } = await fetchPost<string>(`${await Config.getApiUrl()}${LOOKUP_PATH}`, request, {
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      responseType: 'text',
+      callerHandledStatuses: EXPECTED_ERROR_STATUSES,
       signal,
     })
+    return data
   }
   catch (error) {
     // A caller's cancellation is not a lookup failure.
     if (signal?.aborted) throw error
-    throw new ShowcaseLookupError('network', 'Showcase lookup could not reach the server', { cause: error })
+    throw lookupError(error)
   }
 }
 
@@ -124,22 +99,19 @@ export async function lookupShowcaseDatasets<M extends LookupMode>(
   request: Extract<LookupRequestInput, { mode: M }>,
   signal?: AbortSignal,
 ): Promise<LookupResponses[M]> {
-  const res = await send(await lookupUrl(), request, signal)
-  if (!res.ok) {
-    throw await httpError(res)
-  }
+  const text = await send(request, signal)
 
   let body: unknown
   try {
-    body = await res.json()
+    body = JSON.parse(text)
   }
   catch (error) {
-    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a body that is not JSON', { status: res.status, cause: error })
+    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a body that is not JSON', { status: 200, cause: error })
   }
 
   const parsed = RESPONSE_SCHEMAS[request.mode].safeParse(body)
   if (!parsed.success) {
-    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a response outside the contract', { status: res.status, cause: parsed.error })
+    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a response outside the contract', { status: 200, cause: parsed.error })
   }
   return parsed.data as LookupResponses[M]
 }
