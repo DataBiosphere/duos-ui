@@ -38,6 +38,12 @@ interface FetchRequestOptions<TBody = unknown> extends FetchOptionsBase {
   data?: TBody
   responseType?: ResponseType
   isMultipart?: boolean
+  /**
+   * Error statuses that the caller handles as expected answers, such as a 429 from a rate limit.
+   * They are not reported, and the thrown error's `response` carries `retryAfterSeconds` from a
+   * numeric Retry-After header. A 401 listed here does not sign the user out.
+   */
+  callerHandledStatuses?: readonly number[]
 }
 
 interface FetchMultipartOptions extends Omit<FetchOptionsBase, 'method'> {
@@ -199,42 +205,62 @@ const throwSessionExpired = async (url: string): Promise<never> => {
   throw error
 }
 
+interface ErrorData {
+  message?: string
+  code?: number
+}
+
+interface ErrorResponse {
+  status: number
+  data: ErrorData
+  retryAfterSeconds?: number
+}
+
+const parseErrorData = async (res: Response): Promise<ErrorData> => {
+  if (!(res.headers.get('content-type') ?? '').includes('application/json')) return {}
+  try {
+    return await res.json() as ErrorData
+  }
+  catch {
+    // If JSON parsing fails, use empty object
+    return {}
+  }
+}
+
+/** Seconds from a numeric Retry-After header, or undefined. */
+const retryAfterSeconds = (res: Response): number | undefined => {
+  const seconds = Number.parseInt(res.headers.get('retry-after') ?? '', 10)
+  return Number.isNaN(seconds) ? undefined : seconds
+}
+
+// Throws with an axios-like structure for compatibility.
+const throwResponseError = async (res: Response, callerHandled: boolean): Promise<never> => {
+  const data = await parseErrorData(res)
+  const response: ErrorResponse = { status: res.status, data }
+  const retryAfter = callerHandled ? retryAfterSeconds(res) : undefined
+  if (retryAfter !== undefined) response.retryAfterSeconds = retryAfter
+  const error = new Error(data.message || `Request failed with status ${res.status}`) as Error & { response: ErrorResponse }
+  error.response = response
+  throw error
+}
+
 async function handleResponse<T>(
   res: Response,
   url: string,
   responseType: ResponseType,
   method: Method = 'GET',
+  callerHandledStatuses: readonly number[] = [],
 ): Promise<FetchData<T>> {
   if (!res.ok) {
-    const apiUrl = await Config.getApiUrl()
-    if (res.status === 401 && !shouldSkip401Redirect(url, method, apiUrl)) {
-      await recordAutoLogout401(url)
-    }
-    reportError(url, res.status)
-
-    // Parse error response and throw with axios-like structure for compatibility
-    interface ErrorData {
-      message?: string
-      code?: number
-    }
-    let errorData: ErrorData = {}
-    const contentType = res.headers.get('content-type') ?? ''
-    if (contentType.includes('application/json')) {
-      try {
-        errorData = await res.json()
+    const callerHandled = callerHandledStatuses.includes(res.status)
+    if (!callerHandled) {
+      const apiUrl = await Config.getApiUrl()
+      if (res.status === 401 && !shouldSkip401Redirect(url, method, apiUrl)) {
+        await recordAutoLogout401(url)
       }
-      catch {
-        // If JSON parsing fails, use empty object
-      }
+      reportError(url, res.status)
     }
-    const error = new Error(errorData.message || `Request failed with status ${res.status}`) as Error & {
-      response: { status: number, data: ErrorData }
-    }
-    error.response = {
-      status: res.status,
-      data: errorData,
-    }
-    throw error
+    return throwResponseError(res, callerHandled)
   }
 
   if (responseType === 'blob') {
@@ -283,6 +309,7 @@ async function fetchRequest<T>(
     responseType = 'json',
     isMultipart = false,
     signal,
+    callerHandledStatuses,
   } = options
 
   const fullUrl = params ? buildUrlWithParams(url, params) : url
@@ -317,7 +344,7 @@ async function fetchRequest<T>(
       resetCsrfToken()
       return fetchRequest<T>(options, true)
     }
-    return handleResponse<T>(res, fullUrl, responseType, method)
+    return handleResponse<T>(res, fullUrl, responseType, method, callerHandledStatuses)
   }
   catch (error) {
     // The gated /auth/csrf-token said the session is gone — run the normal
