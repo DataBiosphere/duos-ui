@@ -219,7 +219,9 @@ interface ErrorResponse {
 const parseErrorData = async (res: Response): Promise<ErrorData> => {
   if (!(res.headers.get('content-type') ?? '').includes('application/json')) return {}
   try {
-    return await res.json() as ErrorData
+    const data: unknown = await res.json()
+    // A body such as `null` or a bare string has no fields to read.
+    return typeof data === 'object' && data !== null ? data as ErrorData : {}
   }
   catch {
     // If JSON parsing fails, use empty object
