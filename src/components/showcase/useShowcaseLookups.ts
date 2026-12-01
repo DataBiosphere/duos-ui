@@ -120,11 +120,11 @@ const settledFailure = (id: string, error: ShowcaseLookupError): RawState =>
   error.status === 403 && id !== STATS_ID ? { status: 'ready', data: { datasets: [] } } : { status: 'error', error }
 
 /** With `enabled` false the plan is empty: no requests, no shelf states and no hero state, so the
- * page renders its layout only (DT-4565). */
+ * page renders its layout only (DT-4565). It has no default, so each caller chooses. */
 export function useShowcaseLookups(
   config: Pick<ShowcaseConfigInput | ShowcaseConfig, 'sections'>,
   implemented: readonly SectionKey[],
-  enabled = true,
+  enabled: boolean,
 ): ShowcaseLookups {
   // A page may pass a fresh config object on every render; only a change in requests re-fetches.
   const planKey = JSON.stringify(enabled ? planShowcaseLookups(config, implemented) : [])

@@ -29,7 +29,7 @@ const ROWS: MockDataset[] = [
 const page = (sections: ShowcasePartialInput['sections']) => resolveShowcase({ sections })
 
 const render = (config: ReturnType<typeof page>, implemented = DATASET_KEYS) =>
-  renderHook(props => useShowcaseLookups(props.config, implemented), { initialProps: { config } })
+  renderHook(props => useShowcaseLookups(props.config, implemented, true), { initialProps: { config } })
 
 beforeEach(() => {
   lookup.mockReset()
@@ -84,6 +84,12 @@ describe('useShowcaseLookups', () => {
 
     expect(lookup).not.toHaveBeenCalled()
     expect(result.current).toEqual({ datasets: {} })
+  })
+
+  it('has no default for enabled, so a caller must choose', () => {
+    // @ts-expect-error enabled is required (DT-4565): a missing switch must fail closed.
+    const args: Parameters<typeof useShowcaseLookups> = [page({}), DATASET_KEYS]
+    expect(args).toHaveLength(2)
   })
 
   it('makes no request, and exposes no shelf or hero state, while lookups are off', () => {
@@ -188,7 +194,7 @@ describe('useShowcaseLookups', () => {
   it('never shows an earlier result for a changed or revisited plan', async () => {
     const seen: (string | undefined)[] = []
     const { result, rerender } = renderHook((props) => {
-      const lookups = useShowcaseLookups(props.config, DATASET_KEYS)
+      const lookups = useShowcaseLookups(props.config, DATASET_KEYS, true)
       const state = lookups.datasets['latest-data-releases']
       seen.push(state?.status === 'ready' ? `ready:${state.data.length}` : state?.status)
       return lookups

@@ -178,11 +178,11 @@ test.describe('the open access datasets shelf (S3.3)', () => {
 })
 
 /**
- * A lookup that starts puts its shelf in the loading state, which renders the shelf, in the same
- * effect that sends the request. Two frames after the heading, those effects have run, so a page
- * with no shelf on it started no lookup.
+ * Lets the page's effects run: two frames after the heading. The check that no lookup started is
+ * the shelf count that follows. A page renders a shelf, in its loading state, from its first
+ * render whenever it plans a lookup, and the plan is all or nothing, so no shelf means no lookup.
  */
-const expectNoLookupStarted = async (page: Page) => {
+const settleEffects = async (page: Page) => {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 }
 
@@ -218,7 +218,7 @@ test.describe('a registry entry', () => {
   for (const env of ['local', 'dev', 'staging']) {
     test(`shows its layout only, with no lookup, in ${env}`, async ({ page }) => {
       const lookups = await visitIn(page, env)
-      await expectNoLookupStarted(page)
+      await settleEffects(page)
       await expect(page.locator('#open-access-datasets')).toHaveCount(0)
       expect(lookups).toEqual([])
     })

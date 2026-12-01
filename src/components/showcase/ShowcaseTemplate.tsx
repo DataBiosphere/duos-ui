@@ -67,9 +67,10 @@ export interface ShowcaseTemplateProps {
   config: ShowcaseConfig
   /** Whether handoffs to other DUOS pages open (`loadShowcase`). */
   handoffs: ShowcaseHandoffs
-  /** False renders the layout only: no dataset shelves and no hero counts (DT-4565). Pages pass
+  /** False renders the layout only: no dataset shelves and no hero counts (DT-4565). Required, so a
+   * caller that leaves it out fails to compile rather than making lookups. Pages pass
    * `loadShowcase`'s answer. */
-  lookupsEnabled?: boolean
+  lookupsEnabled: boolean
   /** For tests only; pages use the real registry. */
   registry?: SectionRegistry
   /** For tests only; pages use the system clock. */
@@ -80,7 +81,7 @@ export interface ShowcaseTemplateProps {
 export const PREVIEW_NOTICE = 'This is a content preview with production data. Search, dataset details and access requests are '
   + 'turned off here, because a production dataset ID can name a different dataset in this environment.'
 
-export const ShowcaseTemplate = ({ entry, config, handoffs, lookupsEnabled = true, registry = sectionRegistry, clock = systemClock }: ShowcaseTemplateProps) => {
+export const ShowcaseTemplate = ({ entry, config, handoffs, lookupsEnabled, registry = sectionRegistry, clock = systemClock }: ShowcaseTemplateProps) => {
   const lookups = useShowcaseLookups(config, Object.keys(registry) as SectionKey[], lookupsEnabled)
   const sections = visibleSections(config, registry)
   const masthead = sections.filter(section => section.key === 'masthead')
