@@ -55,7 +55,7 @@ const configWith = (latest: Partial<Latest> = {}): ShowcaseConfig =>
 /** The shelf, and a button outside it, for focus that moves on. */
 const renderShelf = (config = configWith()) => renderWithRouter(
   <>
-    <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE} registry={registry} />
+    <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE} lookupsEnabled registry={registry} />
     <button type="button">Elsewhere</button>
   </>,
 )

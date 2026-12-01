@@ -67,7 +67,7 @@ const renderMasthead = (config = configWith(), handoffs = LIVE) => render(
   <MemoryRouter initialEntries={['/showcase/quillmere']}>
     <LocationProbe />
     <Routes>
-      <Route path="/showcase/quillmere" element={<ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} registry={registry} />} />
+      <Route path="/showcase/quillmere" element={<ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} lookupsEnabled registry={registry} />} />
       <Route path="*" element={<div>Elsewhere</div>} />
     </Routes>
   </MemoryRouter>,
