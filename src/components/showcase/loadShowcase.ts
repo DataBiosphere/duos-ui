@@ -9,7 +9,7 @@
  * The resolved config is parsed with `ShowcaseConfigSchema`. The CI guard rejects a config that
  * fails it, so a failure here is a bug: it is logged and the route is not found.
  */
-import { isProductionEnv, isShowcaseEnabled, isShowcaseHandoffsEnabled, isShowcaseHiddenPreviewEnabled } from 'src/libs/config'
+import { isProductionEnv, isShowcaseEnabled, isShowcaseHiddenPreviewEnabled } from 'src/libs/config'
 import { resolveShowcase } from 'src/showcases/defaults'
 import { ShowcaseConfigSchema } from 'src/showcases/schema'
 import { catalogFixtureKeys, retiredShowcaseKeys, showcaseConfigs, showcaseEntries } from 'src/showcases'
@@ -79,14 +79,15 @@ export const findShowcase = (match: ShowcaseRouteMatch, sources: ShowcaseSources
  * counts as the rollout flag, the lookups and the handoffs being off, and as production for hidden
  * entries. */
 export const loadShowcase = async (match: ShowcaseRouteMatch): Promise<ShowcasePageResult> => {
-  const [enabled, handoffsFlag, showHidden, production] = await Promise.all([
+  const [enabled, showHidden, production] = await Promise.all([
     isShowcaseEnabled().catch(() => false),
-    isShowcaseHandoffsEnabled().catch(() => false),
     isShowcaseHiddenPreviewEnabled().catch(() => false),
     isProductionEnv().catch(() => false),
   ])
   const result = findShowcase(match, { entries: showcaseEntries, configs: showcaseConfigs, retiredKeys: retiredShowcaseKeys, enabled, showHidden })
   if (result.status !== 'found') return result
+  // The lookup reads this environment's own Consent, so the identifiers it shows name this
+  // environment's records, and a handoff to them is safe wherever lookups run.
   const lookupsEnabled = production || catalogFixtureKeys.includes(result.entry.key)
-  return { ...result, lookupsEnabled, handoffsEnabled: handoffsFlag && lookupsEnabled }
+  return { ...result, lookupsEnabled, handoffsEnabled: lookupsEnabled }
 }

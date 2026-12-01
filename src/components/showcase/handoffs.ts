@@ -4,11 +4,10 @@
  * signed in and a handoff is a plain internal link with no sign-in label.
  *
  * Environment binding (delivery plan section 3, "Dataset identifiers across environments"): a
- * config lists production `DUOS-` identifiers, and a content preview reads them from production.
- * The same identifier can name a different dataset in this environment's DUOS, so a handoff opens
- * only when config.json has `showcaseHandoffsEnabled`. The server sets it to `true` only when the
- * showcase lookup reads this environment's own Consent (server/src/config.ts). Anything else
- * turns every handoff off, and the page says why.
+ * config lists production `DUOS-` identifiers, and the same identifier can name a different dataset
+ * in another environment. So a handoff opens only where the page makes lookups: in production, or
+ * for a catalog fixture entry (`loadShowcase`, DT-4565). Anywhere else the page shows its layout
+ * only, with every handoff off.
  */
 import { createContext } from 'react'
 import { DUOS_IDENTIFIER_PATTERN } from 'src/types/showcase'
