@@ -158,12 +158,12 @@ test.describe('the latest data releases shelf (S3.3)', () => {
   })
 })
 
-// DT-4565. A signed-in user without a role the lookup allows gets Consent's role refusal on every
-// lookup, the body its ForbiddenExceptionMapper gives an @RolesAllowed refusal.
+// DT-4565. A signed-in user without a role the lookup allows gets Consent's @RolesAllowed refusal on
+// every lookup: Jersey's "User not authorized.", which Consent's ForbiddenExceptionMapper passes on.
 test('a user the lookup refuses sees no dataset shelves, no hero counts and no load error', async ({ page }) => {
   await page.route(url => url.pathname.endsWith('/api/showcase/datasets'), async (route: Route) => {
     if (route.request().method() === 'OPTIONS') return answerPreflight(route)
-    return route.fulfill({ status: 403, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify({ message: 'Forbidden', code: 403 }) })
+    return route.fulfill({ status: 403, headers: await corsHeaders(route), contentType: 'application/json', body: JSON.stringify({ message: 'User not authorized.', code: 403 }) })
   })
   const refused = page.waitForResponse(response => response.url().endsWith('/api/showcase/datasets') && response.status() === 403)
   await page.goto(`/showcase/${E2E_PARTNER.key}`)

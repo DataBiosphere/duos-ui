@@ -151,13 +151,13 @@ describe('useShowcaseLookups', () => {
     expect(result.current.hero).toMatchObject({ error: { status: 403 } })
   })
 
-  it('settles each shelf on its own answer: a refusal, a 429 and a 403 that is not a refusal', async () => {
+  it('settles each shelf on its own answer: a refusal, a 403 that is not a refusal, and a 429', async () => {
     const answers: Record<string, ShowcaseLookupError> = {
-      'latest-data-releases': new ShowcaseLookupError('forbidden', 'Forbidden', { status: 403 }),
-      'open-access-datasets': new ShowcaseLookupError('http', 'Too many requests', { status: 429, retryAfterSeconds: 30 }),
+      'latest-data-releases': new ShowcaseLookupError('forbidden', 'User not authorized.', { status: 403 }),
+      'open-access-datasets': new ShowcaseLookupError('http', 'csrf_validation_failed', { status: 403 }),
     }
     lookup.mockImplementation(request => Promise.reject(
-      'section' in request ? answers[request.section] : new ShowcaseLookupError('http', 'csrf_validation_failed', { status: 403 }),
+      'section' in request ? answers[request.section] : new ShowcaseLookupError('http', 'Too many requests', { status: 429, retryAfterSeconds: 30 }),
     ))
     const { result } = render(page({
       'latest-data-releases': { enabled: true, ranking: 'newest' },
@@ -168,16 +168,20 @@ describe('useShowcaseLookups', () => {
     await waitFor(() => expect(result.current.datasets['open-access-datasets']?.status).toBe('error'))
     await waitFor(() => expect(result.current.hero?.status).toBe('error'))
     expect(result.current.datasets['latest-data-releases']).toMatchObject({ status: 'ready', data: [] })
-    expect(result.current.datasets['open-access-datasets']).toMatchObject({ error: { reason: 'http', status: 429 } })
-    expect(result.current.hero).toMatchObject({ error: { reason: 'http', status: 403 } })
+    expect(result.current.datasets['open-access-datasets']).toMatchObject({ error: { reason: 'http', status: 403 } })
+    expect(result.current.hero).toMatchObject({ error: { reason: 'http', status: 429 } })
   })
 
-  it('keeps a 403 that is not a role refusal as an error with a retry', async () => {
-    lookup.mockRejectedValue(new ShowcaseLookupError('http', 'csrf_validation_failed', { status: 403 }))
+  it('keeps a 403 that is not a role refusal as an error that a retry can clear', async () => {
+    lookup.mockRejectedValueOnce(new ShowcaseLookupError('http', 'csrf_validation_failed', { status: 403 }))
     const { result } = render(page({ 'latest-data-releases': { enabled: true, ranking: 'newest' } }))
 
     await waitFor(() => expect(result.current.datasets['latest-data-releases']?.status).toBe('error'))
     expect(result.current.datasets['latest-data-releases']).toMatchObject({ error: { reason: 'http', status: 403 } })
+
+    act(() => result.current.datasets['latest-data-releases']?.retry())
+    await waitFor(() => expect(result.current.datasets['latest-data-releases']?.status).toBe('ready'))
+    expect(lookup).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the same lookups and retry functions across renders until a state changes', async () => {

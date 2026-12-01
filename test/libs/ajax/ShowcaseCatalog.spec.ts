@@ -138,8 +138,13 @@ describe('ShowcaseCatalog', () => {
     })
 
     // Consent's @RolesAllowed refusal, through its ForbiddenExceptionMapper.
-    it('treats Consent\'s role refusal as forbidden, and does not report it', async () => {
-      fetchMock.mockResolvedValue(jsonResponse({ message: 'Forbidden', code: 403 }, { status: 403 }))
+    // Consent's error shape. The @RolesAllowed refusal is Jersey's "User not authorized.", which
+    // ForbiddenExceptionMapper passes through; it uses "Forbidden" only for an empty message.
+    it.each([
+      ['the @RolesAllowed refusal', { message: 'User not authorized.', code: 403 }],
+      ['a refusal with no message', { message: 'Forbidden', code: 403 }],
+    ])('treats %s as forbidden, and does not report it', async (_label, body) => {
+      fetchMock.mockResolvedValue(jsonResponse(body, { status: 403 }))
 
       const error = await lookupShowcaseDatasets(IDENTIFIERS).catch((e: unknown) => e) as ShowcaseLookupError
 
@@ -151,7 +156,7 @@ describe('ShowcaseCatalog', () => {
 
     it.each([
       ['a CSRF rejection', jsonResponse({ error: 'csrf_validation_failed' }, { status: 403 })],
-      ['another Consent refusal', jsonResponse({ message: 'User does not have permission', code: 403 }, { status: 403 })],
+      ['JSON without Consent\'s code', jsonResponse({ message: 'Forbidden' }, { status: 403 })],
       ['a page that is not JSON', new Response('<html>Forbidden</html>', { status: 403, headers: { 'content-type': 'text/html' } })],
     ])('keeps %s as an http error, and reports it once', async (_label, response) => {
       fetchMock.mockResolvedValue(response)

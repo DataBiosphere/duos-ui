@@ -70,10 +70,14 @@ interface AdapterError {
   response?: { status: number, data?: { message?: unknown, code?: unknown }, retryAfterSeconds?: number }
 }
 
-/** The body Consent's ForbiddenExceptionMapper gives an `@RolesAllowed` refusal. A CSRF rejection
- * from the BFF, or a 403 from something in front of Consent, has another body. */
+/**
+ * Consent's error shape on a 403: `{ message, code: 403 }`, from its ForbiddenExceptionMapper. The
+ * `@RolesAllowed` refusal's message is Jersey's "User not authorized.", so this checks the shape,
+ * not the text. A CSRF rejection from the BFF (`{ error }`), or a page from something in front of
+ * Consent, has another shape.
+ */
 const isRoleRefusal = (data: { message?: unknown, code?: unknown } | undefined): boolean =>
-  data?.message === 'Forbidden' && data.code === 403
+  data?.code === 403 && typeof data.message === 'string'
 
 /** The adapter's error as a lookup error: an HTTP status when a response arrived, else network. */
 const lookupError = (error: unknown, url: string): ShowcaseLookupError => {
