@@ -2,7 +2,7 @@ import { Styles } from 'src/libs/theme'
 import { formatDate, Notifications } from 'src/libs/utils'
 import { Collections } from 'src/libs/ajax/Collections'
 import { DarCollectionSummary, Election, UserRoleName, Vote } from 'src/types/model'
-import { groupBy, isNil, cloneDeep } from 'src/utils/NodashUtil'
+import { groupBy, isNil, cloneDeep, uniq } from 'src/utils/NodashUtil'
 import { extractStatus } from 'src/utils/ErrorUtils'
 
 interface VotesByType {
@@ -161,7 +161,8 @@ const convertToVoteObjects = ({ collapsedVotes }: { collapsedVotes: Record<strin
   Object.keys(collapsedVotes).map((key) => {
     const collapsedVote = collapsedVotes[key]
     const collapsedRationale = appendAll(collapsedVote.rationales)
-    const collapsedDate = appendAll(collapsedVote.lastUpdates.map(date => formatDate(date)))
+    // Remove duplicates after formatting: votes on one day have different timestamps but one date.
+    const collapsedDate = appendAll(uniq(collapsedVote.lastUpdates.map(date => formatDate(date))))
 
     return {
       userId: collapsedVote.userId,

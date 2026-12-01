@@ -711,6 +711,22 @@ describe('collapseVotesByUser', () => {
     })
   })
 
+  it('shows a day one time when vote timestamps on that day differ', () => {
+    // Consent sends updateDate as epoch milliseconds, so votes on one day have different values.
+    const morning = new Date(2026, 10, 9, 9, 0).getTime()
+    const evening = new Date(2026, 10, 9, 17, 30).getTime()
+    const nextDay = new Date(2026, 10, 10, 9, 0).getTime()
+    const votes = [
+      { userId: 1, displayName: 'John', vote: true, rationale: 'rationale', createDate: morning, updateDate: morning, voteId: 1 },
+      { userId: 1, displayName: 'John', vote: true, rationale: 'rationale', createDate: morning, updateDate: evening, voteId: 2 },
+      { userId: 1, displayName: 'John', vote: true, rationale: 'rationale', createDate: morning, updateDate: nextDay, voteId: 3 },
+    ]
+    const collapsedVotes = collapseVotesByUser(asVotes(votes))
+
+    expect(collapsedVotes).toHaveLength(1)
+    expect(collapsedVotes[0].lastUpdated).toBe('2026-11-09\n2026-11-10\n')
+  })
+
   it('collapses votes by the same user and appends different rationales', () => {
     const votes = [
       { userId: 1, displayName: 'John', vote: true, rationale: 'rationale1', createDate: '20000', voteId: 1 },
