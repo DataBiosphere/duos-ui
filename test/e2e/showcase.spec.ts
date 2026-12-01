@@ -162,6 +162,15 @@ test.describe('the open access datasets shelf (S3.3)', () => {
   })
 })
 
+/**
+ * A lookup that starts puts its shelf in the loading state, which renders the shelf, in the same
+ * effect that sends the request. Two frames after the heading, those effects have run, so a page
+ * with no shelf on it started no lookup.
+ */
+const expectNoLookupStarted = async (page: Page) => {
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
 // DT-4565. A registry config lists production identifiers, so outside production its page shows
 // its layout only. Each project serves both sides: the page reads `env` from config.json, which this
 // rewrites. The mock project's build says `dev`, and legacy's `prod`.
@@ -176,7 +185,8 @@ test.describe('a registry entry', () => {
     })
     const lookups: string[] = []
     page.on('request', (sent) => {
-      if (sent.method() === 'POST' && new URL(sent.url()).pathname.endsWith('/api/showcase/datasets')) lookups.push(sent.url())
+      // Any lookup path: the authenticated route, the public proxy or the anonymous route.
+      if (sent.method() === 'POST' && new URL(sent.url()).pathname.endsWith('/showcase/datasets')) lookups.push(sent.url())
     })
     await stubLookup(page, 'open-access-datasets', () => ({ status: 200, body: { datasets: [openCohort] } }))
     await page.goto(`/showcase/${E2E_REGISTRY_STAND_IN.key}`)
@@ -193,9 +203,7 @@ test.describe('a registry entry', () => {
   for (const env of ['local', 'dev', 'staging']) {
     test(`shows its layout only, with no lookup, in ${env}`, async ({ page }) => {
       const lookups = await visitIn(page, env)
-      // The page would start its lookups as it mounts; the header's polling keeps the network busy,
-      // so give a missing request a fixed time to show up.
-      await page.waitForTimeout(1_000)
+      await expectNoLookupStarted(page)
       await expect(page.locator('#open-access-datasets')).toHaveCount(0)
       expect(lookups).toEqual([])
     })
