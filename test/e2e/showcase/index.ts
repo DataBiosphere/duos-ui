@@ -40,7 +40,8 @@ export const showcaseConfigs: Readonly<Record<string, ShowcasePartialInput>> = {
         enabled: true,
         subtitle: 'A synthetic partner showcase',
         intro: 'Fictional cohorts for testing the showcase template.',
-        stats: [],
+        // Needs a stats lookup, so the specs can see the counts appear and, for a refused user, go.
+        stats: ['studies', 'datasets'],
         primaryCtas: [{ label: 'Browse the data library', url: '/datalibrary' }, { label: 'About DUOS', url: '/' }],
         // Jumps to the workspaces shelf (S3.4).
         onboarding: [{ label: 'Start in a workspace', url: '#featured-workspaces' }],
