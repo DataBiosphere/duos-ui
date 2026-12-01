@@ -34,7 +34,6 @@ vi.mock('src/libs/ajax/ShowcaseCatalog', async importOriginal => ({
   ...await importOriginal<typeof import('src/libs/ajax/ShowcaseCatalog')>(),
   lookupShowcaseDatasets: vi.fn(),
 }))
-vi.mock('src/hooks/useSession', () => ({ useUserIsLogged: vi.fn(() => true) }))
 vi.mock('src/pages/NotFound', () => ({ default: () => <div>Not found</div> }))
 
 /** The record each environment's catalog holds under the same identifier. */

@@ -47,7 +47,7 @@ const config = ShowcaseConfigSchema.parse(resolveShowcase({
 const dataset = { identifier: 'DUOS-000001', title: 'Cohort 1', accessManagement: 'controlled', dacName: 'DAC', consentCodes: [], participantCount: null, availableDate: null, accessUrl: null }
 
 const renderPage = () => renderWithRouter(
-  <ShowcaseTemplate entry={showcase} config={config} handoffs={{ enabled: true, signedIn: true }} registry={registry} />,
+  <ShowcaseTemplate entry={showcase} config={config} handoffs={{ enabled: true }} registry={registry} />,
 )
 
 const subNavLink = () => screen.queryByRole('navigation', { name: SUB_NAV_LABEL })?.querySelector('a[href="#latest-data-releases"]') ?? null

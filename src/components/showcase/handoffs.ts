@@ -1,10 +1,7 @@
 /**
- * Handoffs from a public showcase into signed-in DUOS pages (DT-4354, S3.2).
- *
- * Search, dataset detail and the data access request start on pages that `AppRoutes` wraps in
- * `Authenticated`. A visitor who is not signed in goes to the sign-in page, and `redirectTo`
- * brings them back to the same path and query string. So a handoff is a plain internal link, and
- * the showcase labels it as needing sign-in.
+ * Handoffs from a showcase into other DUOS pages (DT-4354, S3.2): search, dataset detail and the
+ * data access request. The showcase routes are behind sign-in (DT-4565), so the visitor is always
+ * signed in and a handoff is a plain internal link with no sign-in label.
  *
  * Environment binding (delivery plan section 3, "Dataset identifiers across environments"): a
  * config lists production `DUOS-` identifiers, and a content preview reads them from production.
@@ -17,14 +14,12 @@ import { createContext } from 'react'
 import { DUOS_IDENTIFIER_PATTERN } from 'src/types/showcase'
 
 export interface ShowcaseHandoffs {
-  /** True only when the showcase lookup reads this environment's catalog (`showcaseHandoffsEnabled`). */
+  /** True only when the showcase lookup reads this environment's catalog (`loadShowcase`). */
   enabled: boolean
-  /** True only when the session probe says the visitor is signed in. */
-  signedIn: boolean
 }
 
 /** Fails closed: without a provider, no handoff opens. */
-export const ShowcaseHandoffsContext = createContext<ShowcaseHandoffs>({ enabled: false, signedIn: false })
+export const ShowcaseHandoffsContext = createContext<ShowcaseHandoffs>({ enabled: false })
 
 export const LIBRARY_PATH = '/datalibrary'
 
@@ -45,8 +40,10 @@ export const librarySearchPath = (text: string): string => {
 export const datasetPath = (identifier: string): string | undefined =>
   DUOS_IDENTIFIER_PATTERN.test(identifier) ? `/dataset/${identifier}` : undefined
 
-/** Routes outside `Authenticated` in `AppRoutes`. Any other internal path counts as signed-in, so
- * a route that this list leaves out is labeled and blocked, never opened by mistake. */
+/** Pages that hold no catalog record, so a link to them opens in a layout-only preview too: the
+ * routes outside `Authenticated` in `AppRoutes`, and the showcases. Any other internal path counts
+ * as a handoff, so a route that this list leaves out is blocked in a preview, never opened by
+ * mistake. */
 const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   '/',
   '/home',
@@ -61,9 +58,9 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * True for an internal path that needs no session: a public page or another showcase. A link with
- * `?redirectTo=` is not public, even on a public page: sign-in sends the visitor on to that
- * destination, so the link is a handoff to wherever `redirectTo` points.
+ * True for an internal path that holds no catalog record: a public page or another showcase. A
+ * link with `?redirectTo=` is not public, even on a public page: the app sends the visitor on to
+ * that destination, so the link is a handoff to wherever `redirectTo` points.
  */
 export const isPublicPath = (href: string): boolean => {
   const url = new URL(href, 'https://showcase.invalid')

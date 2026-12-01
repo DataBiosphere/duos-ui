@@ -12,7 +12,6 @@ import type { RegistryEntry } from 'src/types/showcase'
 
 vi.mock('src/components/showcase/loadShowcase', () => ({ loadShowcase: vi.fn() }))
 vi.mock('src/pages/NotFound', () => ({ default: () => <div>Not found</div> }))
-vi.mock('src/hooks/useSession', () => ({ useUserIsLogged: vi.fn(() => false) }))
 vi.mock('src/libs/ajax/ShowcaseCatalog', async importOriginal => ({
   ...await importOriginal<typeof import('src/libs/ajax/ShowcaseCatalog')>(),
   lookupShowcaseDatasets: vi.fn(() => new Promise(() => {})),

@@ -1,5 +1,5 @@
 /**
- * Decides which showcase a public route renders (DT-4353, S3.1). `/data` is the flagship and
+ * Decides which showcase a showcase route renders (DT-4353, S3.1). `/data` is the flagship and
  * `/showcase/:key` is any other live entry. Every refusal is the same `not-found`, so a hidden key
  * can't be told apart from an unknown one (delivery plan section 3: unknown or hidden keys render
  * the standard not-found page). The one exception is a preview: in a non-production environment a

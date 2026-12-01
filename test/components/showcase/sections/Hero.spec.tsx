@@ -59,7 +59,7 @@ const workspace = { id: 'ws-1', name: 'Starter', description: 'A workspace', tag
 const configWith = (hero: Partial<HeroInput>, sections: ShowcasePartialInput['sections'] = {}): ShowcaseConfig =>
   ShowcaseConfigSchema.parse(resolveShowcase({ sections: { hero: { ...emptyHero, ...hero }, ...sections } as ShowcasePartialInput['sections'] }))
 
-const LIVE: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const LIVE: ShowcaseHandoffs = { enabled: true }
 
 /** 2026-11-10, midday UTC. */
 const clockAt = (day: string): Clock => () => new Date(`${day}T12:00:00Z`)

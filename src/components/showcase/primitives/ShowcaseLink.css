@@ -15,10 +15,6 @@
   text-decoration: none !important;
 }
 
-.showcase-link__note {
-  font-size: var(--showcase-font-size-label, 14px);
-}
-
 /* Read by screen readers, not shown. */
 .showcase-visually-hidden {
   position: absolute;
