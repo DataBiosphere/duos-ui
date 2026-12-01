@@ -319,7 +319,8 @@ against production before it goes live.
    - Legacy mode: `pnpm start` (Vite only), on port 3000.
    - BFF mode: `pnpm run start:bff` (the Fastify server with Vite embedded), on port 443. It needs
      `.env.local`; see [DEVNOTES.md](../DEVNOTES.md).
-4. Open `/showcase/<key>`, or `/data` for the flagship.
+4. Open `/showcase/<key>`, or `/data` for the flagship. The showcase routes are behind sign-in, so
+   sign in when the page asks; it brings you back to the showcase.
 
 The page leaves out the dataset shelves and the hero's study and dataset counts, and the links to
 search, dataset and request pages show as text. Links to other websites still open, so you can
