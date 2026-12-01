@@ -2,6 +2,7 @@ import { Config } from 'src/libs/config'
 import { fetchGet } from 'src/libs/ajax/fetchAdapter'
 import { toAssetDataUseFields } from 'src/libs/assetDataUse'
 import {
+  AssetDataUseFields,
   AssetDataUseWire,
   ClinicalTrialAsset,
   FundingResourceAsset,
@@ -20,7 +21,7 @@ const getAssets = async <T>(studyId: number | string, path: string): Promise<T[]
   (await fetchGet<T[]>(await assetsUrl(studyId, path), Config.authOpts())).data
 
 /** The endpoint sends the raw `DataUse` with its summary; the row needs the summary in `dataUse`. */
-const getDataUseAssets = async <T extends object>(studyId: number | string, path: string): Promise<T[]> => {
+const getDataUseAssets = async <T extends AssetDataUseFields>(studyId: number | string, path: string): Promise<T[]> => {
   const assets = await getAssets<Omit<T, keyof AssetDataUseWire> & AssetDataUseWire>(studyId, path)
   return assets.map(asset => ({ ...asset, ...toAssetDataUseFields(asset) }) as T)
 }
