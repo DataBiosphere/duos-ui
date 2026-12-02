@@ -4,7 +4,8 @@ import { Link, Box, Tooltip } from '@mui/material'
 import { Link as RouterLink } from 'react-router'
 import { ModelAsset } from 'src/types/library'
 import { validateHttpUrl } from 'src/utils/UrlUtils'
-import { chipListColumn, truncatedTextColumn } from 'src/components/data_library/columns/sharedColumns'
+import { accessManagementColumn, chipListColumn, truncatedTextColumn } from 'src/components/data_library/columns/sharedColumns'
+import { dataUseGridColumn } from 'src/components/dataUseGridColumn'
 
 /**
  * Column definitions for AI model view
@@ -47,6 +48,11 @@ export const makeModelColumns = (): GridColDef<ModelAsset>[] => [
     field: 'duosIdentifier',
     headerName: 'Identifier',
     width: 150,
+  },
+  accessManagementColumn<ModelAsset>(),
+  {
+    ...dataUseGridColumn<ModelAsset>(),
+    width: 230,
   },
   truncatedTextColumn<ModelAsset>('format', 'Format', 150),
   truncatedTextColumn<ModelAsset>('license', 'License', 120),

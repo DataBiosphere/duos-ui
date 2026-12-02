@@ -1828,6 +1828,22 @@ describe('Study details test', () => {
     expect(screen.queryByRole('columnheader', { name: 'Study' })).not.toBeInTheDocument()
   })
 
+  it('shows the access management pill and the data use chip of a model', async () => {
+    vi.mocked(Study.getModels).mockResolvedValueOnce([{
+      modelId: 'model-1',
+      name: 'First Model',
+      tags: [],
+      accessManagement: 'controlled',
+      dataUse: { primary: [{ code: 'HMB', description: 'Health/medical/biomedical research' }] },
+    }] as never)
+    const { container } = mountComponent()
+
+    await screen.findByText('First Model')
+    const models = within(container.querySelector('#models') as HTMLElement)
+    expect(models.getByText('via DUOS')).toBeInTheDocument()
+    expect(models.getByText('HMB')).toBeInTheDocument()
+  })
+
   it('keeps the per-dataset request path available for the default selection', async () => {
     // Auto-selecting the study's single controlled dataset must not disable the row's own
     // request button: clicking it submits exactly what 'Apply for Access' would.

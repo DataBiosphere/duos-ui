@@ -2,6 +2,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { ElasticsearchQuery, ElasticsearchResponse, WorkspaceStudyAggregationResponse, QueryClause } from 'src/types/elastic'
 import { FilterState, WorkspaceAsset, PaginationState, SortState } from 'src/types/library'
 import { makeWorkspaceColumns } from 'src/components/data_library/columns/workspaceColumns'
+import { toAssetDataUseFields } from 'src/libs/assetDataUse'
 import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray, withRowIds } from 'src/components/data_library/assets/definition'
 
 const includesIgnoreCase = (source: string | undefined, values: string[]) => {
@@ -101,6 +102,7 @@ export const workspaceAsset: AssetDefinition = {
           cloud: toStringArray(workspace.cloud),
           access: (workspace.access || '').trim(),
           tags: toStringArray(workspace.tags),
+          ...toAssetDataUseFields(workspace),
         }
 
         if (matchesWorkspaceFilters(row, filters)) {

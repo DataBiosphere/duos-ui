@@ -1,6 +1,7 @@
 import React from 'react'
 import { GridColDef, GridValidRowModel } from '@mui/x-data-grid'
 import { Box, Chip, Tooltip } from '@mui/material'
+import { getAccessManagementColor, getAccessManagementLabel } from 'src/components/data_library/accessManagementDisplay'
 
 const MAX_VISIBLE_CHIPS = 3
 
@@ -86,6 +87,29 @@ export const citationColumn = <T extends GridValidRowModel>(
       <Tooltip title={text} placement="top" describeChild>
         <Box tabIndex={params.tabIndex}>{label}</Box>
       </Tooltip>
+    )
+  },
+})
+
+/**
+ * The access management pill of a model or workspace. Information only: these assets cannot be
+ * requested, so it has none of the Datasets column's request or instant-approval detail.
+ */
+export const accessManagementColumn = <T extends GridValidRowModel & { accessManagement?: string }>(): GridColDef<T> => ({
+  field: 'accessManagement',
+  headerName: 'Access Management',
+  width: 170,
+  // Sort and filter on the label that the pill shows, not on the stored value
+  valueGetter: (_value, row) => (row.accessManagement ? getAccessManagementLabel(row.accessManagement) : ''),
+  renderCell: (params) => {
+    const value = params.row.accessManagement
+    if (!value) {
+      return null
+    }
+    return (
+      <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+        <Chip label={getAccessManagementLabel(value)} size="small" color={getAccessManagementColor(value)} />
+      </Box>
     )
   },
 })

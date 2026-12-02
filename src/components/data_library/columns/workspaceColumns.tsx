@@ -4,7 +4,8 @@ import { Link, Box, Tooltip } from '@mui/material'
 import { Link as RouterLink } from 'react-router'
 import { WorkspaceAsset } from 'src/types/library'
 import { validateHttpUrl } from 'src/utils/UrlUtils'
-import { chipListColumn, truncatedTextColumn } from 'src/components/data_library/columns/sharedColumns'
+import { accessManagementColumn, chipListColumn, truncatedTextColumn } from 'src/components/data_library/columns/sharedColumns'
+import { dataUseGridColumn } from 'src/components/dataUseGridColumn'
 
 /**
  * Column definitions for the Workspaces view
@@ -47,6 +48,11 @@ export const makeWorkspaceColumns = (): GridColDef<WorkspaceAsset>[] => [
     field: 'duosIdentifier',
     headerName: 'Identifier',
     width: 150,
+  },
+  accessManagementColumn<WorkspaceAsset>(),
+  {
+    ...dataUseGridColumn<WorkspaceAsset>(),
+    width: 230,
   },
   truncatedTextColumn<WorkspaceAsset>('platform', 'Platform', 150),
   {
