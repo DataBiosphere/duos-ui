@@ -160,6 +160,15 @@ describe('modelAsset — transformResponse', () => {
     expect(row.accessManagement).toBe('controlled')
   })
 
+  it('leaves data use and access management empty when the indexed values have the wrong shape', () => {
+    const bucket = makeBucket(1, [{ modelId: 5 }])
+    const entry = bucket.study_details!.hits!.hits![0]._source!.study!.assets!.models![0]
+    Object.assign(entry, { accessManagement: { value: 'open' }, dataUseSummary: { primary: [{ code: 'DS', description: 7 }] } })
+    const row = modelAsset.transformResponse(makeResponse([bucket]), pagination).items[0] as ModelAsset
+    expect(row.dataUse).toBeUndefined()
+    expect(row.accessManagement).toBeUndefined()
+  })
+
   it('leaves data use and access management empty when the entry has neither', () => {
     const row = modelAsset.transformResponse(makeResponse([makeBucket(1, [{ modelId: 5 }])]), pagination).items[0] as ModelAsset
     expect(row.dataUse).toBeUndefined()

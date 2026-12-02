@@ -124,6 +124,15 @@ describe('Study', () => {
       expect(asset.name).toBe('An asset')
     })
 
+    // Consent passes non-object entries through, and one of them must not hide the other rows
+    it('skips an entry that is not an object', async () => {
+      vi.mocked(fetchGet).mockResolvedValueOnce({ data: [null, 'legacy', [1], { name: 'An asset' }] })
+
+      const assets = await getAssets(42)
+
+      expect(assets.map(asset => asset.name)).toEqual(['An asset'])
+    })
+
     it('leaves dataUse empty when the asset has no summary', async () => {
       vi.mocked(fetchGet).mockResolvedValueOnce({ data: [{ name: 'An asset', dataUse: { hmbResearch: true } }] })
 
