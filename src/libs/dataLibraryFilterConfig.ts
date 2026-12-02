@@ -20,7 +20,7 @@ export const assetFilterRegistry: Record<AssetType, AssetFilterConfig> = {
     visibleFilters: ['modelFormat', 'modelLicense', 'modelCloud', 'modelTags'],
   },
   [AssetType.WORKSPACES]: {
-    visibleFilters: ['workspaceTools', 'workspacePlatform', 'workspaceCloud', 'workspaceAccess'],
+    visibleFilters: ['workspaceTools', 'workspacePlatform', 'workspaceCloud'],
   },
   [AssetType.CLINICAL_TRIALS]: {
     visibleFilters: [

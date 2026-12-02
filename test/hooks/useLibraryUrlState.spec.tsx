@@ -178,10 +178,21 @@ describe('useLibraryUrlState', () => {
     ['modelCloud', 'AWS'],
     ['modelTags', 'vision'],
     ['workspaceCloud', 'GCP'],
-    ['workspaceAccess', 'open'],
   ]
 
   describe('useLibraryUrlState — model and workspace params', () => {
+    // A link saved before DT-4305 still carries the retired filter.
+    it('ignores a workspaceAccess URL parameter', () => {
+      render(
+        <MemoryRouter initialEntries={['/?workspaceAccess=open']}>
+          <TestComponent />
+        </MemoryRouter>,
+      )
+
+      const filters = JSON.parse(document.getElementById('filters')!.textContent!)
+      expect(filters).not.toHaveProperty('workspaceAccess')
+    })
+
     it.each(MODEL_WORKSPACE_PARAMS)('parses %s', (key, value) => {
       render(
         <MemoryRouter initialEntries={[`/?${key}=${value}`]}>

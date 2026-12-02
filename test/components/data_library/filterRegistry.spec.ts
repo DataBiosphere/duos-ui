@@ -22,7 +22,6 @@ const availableFilters: AvailableFilters = {
   modelCloud: [],
   modelTags: [],
   workspaceCloud: [],
-  workspaceAccess: [],
   presentationEvent: [],
   presentationFormat: [],
   presentationAccess: [],
@@ -66,7 +65,7 @@ describe('filterRegistry', () => {
 
   it('returns the workspace-specific filters', () => {
     const workspaceFilters = getFilterSectionsForAsset(AssetType.WORKSPACES, availableFilters)
-    expect(workspaceFilters.map(section => section.key)).toEqual(['workspaceTools', 'workspacePlatform', 'workspaceCloud', 'workspaceAccess'])
+    expect(workspaceFilters.map(section => section.key)).toEqual(['workspaceTools', 'workspacePlatform', 'workspaceCloud'])
   })
 
   it('returns the presentation-specific filters', () => {
@@ -378,7 +377,6 @@ describe('filterRegistry — model and workspace query clauses', () => {
     ['modelCloud', 'study.assets.models.cloud'],
     ['modelTags', 'study.assets.models.tags'],
     ['workspaceCloud', 'study.assets.workspaces.cloud'],
-    ['workspaceAccess', 'study.assets.workspaces.access'],
   ])('%s queries %s', (key, field) => {
     const clauses = buildActiveFilterClauses({ ...EMPTY_FILTERS, [key]: ['x'] })
     expect(clauses).toEqual([{ bool: { should: [{ match_phrase: { [field]: 'x' } }] } }])

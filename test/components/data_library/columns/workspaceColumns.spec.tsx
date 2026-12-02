@@ -16,7 +16,6 @@ const makeRow = (overrides: Partial<WorkspaceAsset> = {}): WorkspaceAsset => ({
   description: 'A test workspace for genomics analysis',
   tools: ['WDL', 'Jupyter'],
   cloud: ['AWS'],
-  access: 'open',
   tags: [],
   ...overrides,
 })
@@ -139,18 +138,6 @@ describe('makeWorkspaceColumns — Cloud column', () => {
   })
 })
 
-describe('makeWorkspaceColumns — Access column', () => {
-  it('renders the access text', () => {
-    renderCell('access', 'controlled')
-    expect(screen.getByText('controlled')).toBeInTheDocument()
-  })
-
-  it('renders an empty cell when access is absent', () => {
-    const { container } = renderCell('access', '')
-    expect(container.textContent?.trim()).toBe('')
-  })
-})
-
 describe('makeWorkspaceColumns — Tags column', () => {
   it('renders nothing when tags array is empty', () => {
     const col = makeWorkspaceColumns().find(c => c.field === 'tags')!
@@ -196,10 +183,10 @@ describe('makeWorkspaceColumns — Access Management column', () => {
   })
 
   // The free-text access column stays until DT-4305, so the two headers must differ
-  it('has a header distinct from the free-text Access column', () => {
+  it('is the only access column, with no free-text Access column', () => {
     const headers = makeWorkspaceColumns().map(c => c.headerName)
     expect(headers).toContain('Access Management')
-    expect(headers.filter(header => header === 'Access')).toHaveLength(1)
+    expect(headers).not.toContain('Access')
   })
 })
 
@@ -216,13 +203,13 @@ describe('makeWorkspaceColumns — Data Use column', () => {
 })
 
 describe('makeWorkspaceColumns — column structure', () => {
-  it('returns 12 column definitions', () => {
-    expect(makeWorkspaceColumns()).toHaveLength(12)
+  it('returns 11 column definitions', () => {
+    expect(makeWorkspaceColumns()).toHaveLength(11)
   })
 
   it('defines expected fields in order', () => {
     const fields = makeWorkspaceColumns().map(c => c.field)
-    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'accessManagement', 'dataUse', 'platform', 'url', 'description', 'tools', 'cloud', 'access', 'tags'])
+    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'accessManagement', 'dataUse', 'platform', 'url', 'description', 'tools', 'cloud', 'tags'])
   })
 
   it('marks url, tools, and tags as non-sortable', () => {

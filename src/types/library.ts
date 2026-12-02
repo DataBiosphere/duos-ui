@@ -54,7 +54,6 @@ export interface FilterState {
   modelCloud: string[]
   modelTags: string[]
   workspaceCloud: string[]
-  workspaceAccess: string[]
   presentationEvent: string[]
   presentationFormat: string[]
   presentationAccess: string[]
@@ -145,7 +144,6 @@ export interface AvailableFilters {
   modelCloud: FilterOption[]
   modelTags: FilterOption[]
   workspaceCloud: FilterOption[]
-  workspaceAccess: FilterOption[]
   presentationEvent: FilterOption[]
   presentationFormat: FilterOption[]
   presentationAccess: FilterOption[]
@@ -322,7 +320,7 @@ export interface ModelAsset extends Omit<AiModel, 'studyId' | 'modelId' | 'dataU
   duosIdentifier?: string
 }
 
-export interface WorkspaceAsset extends Omit<Workspace, 'studyId' | 'workspaceId' | 'dataUse' | 'accessManagement'>, AssetDataUseFields {
+export interface WorkspaceAsset extends Omit<Workspace, 'studyId' | 'workspaceId' | 'dataUse' | 'accessManagement' | 'access'>, AssetDataUseFields {
   workspaceId: number
   studyId: number
   studyName: string
