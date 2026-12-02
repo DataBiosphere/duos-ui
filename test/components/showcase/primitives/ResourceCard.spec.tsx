@@ -6,7 +6,7 @@ import { type ShowcaseHandoffs, ShowcaseHandoffsContext } from 'src/components/s
 import { DOCUMENTATION_LABEL, LAUNCH_LABEL, ResourceCard, type ResourceItem } from 'src/components/showcase/primitives/ResourceCard'
 import { renderWithRouter } from '../../../test-utils'
 
-const SIGNED_IN: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const HANDOFFS_OPEN: ShowcaseHandoffs = { enabled: true }
 
 const app: ResourceItem = {
   id: 'tool-1',
@@ -18,7 +18,7 @@ const app: ResourceItem = {
 }
 
 const renderCard = (item: ResourceItem, props: { featured?: boolean } = {}) => renderWithRouter(
-  <ShowcaseHandoffsContext.Provider value={SIGNED_IN}>
+  <ShowcaseHandoffsContext.Provider value={HANDOFFS_OPEN}>
     <ResourceCard item={item} sectionKey="featured-tools" {...props} />
   </ShowcaseHandoffsContext.Provider>,
 )

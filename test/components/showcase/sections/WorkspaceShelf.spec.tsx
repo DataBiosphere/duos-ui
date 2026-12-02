@@ -7,7 +7,7 @@ import { type EnabledSection, sectionRegistry } from 'src/components/showcase/se
 import { WorkspaceShelf } from 'src/components/showcase/sections/WorkspaceShelf'
 import { renderWithRouter } from '../../../test-utils'
 
-const SIGNED_IN: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const HANDOFFS_OPEN: ShowcaseHandoffs = { enabled: true }
 
 type Workspace = EnabledSection<'featured-workspaces'>['items'][number]
 
@@ -15,7 +15,7 @@ const gwas: Workspace = { id: 'ws-1', name: 'Example GWAS Workspace', descriptio
 const rna: Workspace = { id: 'ws-2', name: 'Example RNA Workspace', description: 'Another one.', tags: [], launchUrl: 'https://example.org/rna' }
 
 const renderShelf = (items: Workspace[]) => renderWithRouter(
-  <ShowcaseHandoffsContext.Provider value={SIGNED_IN}>
+  <ShowcaseHandoffsContext.Provider value={HANDOFFS_OPEN}>
     <WorkspaceShelf sectionKey="featured-workspaces" section={{ enabled: true, items }} id="featured-workspaces" title="Workspaces" />
   </ShowcaseHandoffsContext.Provider>,
 )

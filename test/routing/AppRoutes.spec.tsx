@@ -123,16 +123,33 @@ describe('AppRoutes — RoleBAC routes redirect unauthenticated users', () => {
   })
 })
 
-describe('AppRoutes — public showcase routes', () => {
-  it.each([
+describe('AppRoutes — showcase routes behind sign-in (DT-4565)', () => {
+  const SHOWCASE_ROUTES = [
     ['/data', 'Showcase flagship'],
     ['/showcase/example-partner', 'Showcase key'],
-  ])('renders %s for a signed-out visitor without a sign-in redirect', (route, text) => {
+  ]
+
+  afterEach(() => vi.mocked(useUserIsLogged).mockReturnValue(false))
+
+  it.each(SHOWCASE_ROUTES)('sends a signed-out visitor at %s to sign in, with the route to return to', (route, text) => {
+    const onLocationChange = vi.fn()
+    const { queryByText } = render(
+      <MemoryRouter initialEntries={[`${route}?ref=partner`]}>
+        <LocationSpy onLocationChange={onLocationChange} />
+        <AppRoutes isLogged={false} env="dev" />
+      </MemoryRouter>,
+    )
+    expect(onLocationChange).toHaveBeenLastCalledWith(`/?redirectTo=${encodeURIComponent(`${route}?ref=partner`)}`)
+    expect(queryByText(text)).not.toBeInTheDocument()
+  })
+
+  it.each(SHOWCASE_ROUTES)('renders %s for a signed-in user', (route, text) => {
+    vi.mocked(useUserIsLogged).mockReturnValue(true)
     const onLocationChange = vi.fn()
     const { getByText } = render(
       <MemoryRouter initialEntries={[route]}>
         <LocationSpy onLocationChange={onLocationChange} />
-        <AppRoutes isLogged={false} env="dev" />
+        <AppRoutes isLogged env="dev" />
       </MemoryRouter>,
     )
     expect(getByText(text)).toBeInTheDocument()

@@ -52,6 +52,9 @@ export const MOCK_SHOWCASE_API_URL = `https://${MOCK_HOST}:${MOCK_SHOWCASE_PORT}
 /** The anonymous lookup the mock answers; see `showcaseLookup.ts`. */
 export const MOCK_SHOWCASE_LOOKUP_PATH = '/showcase/datasets'
 
+/** The lookup as the signed-in user (DT-4565), behind the mock's token check. */
+export const MOCK_AUTHENTICATED_LOOKUP_PATH = '/api/showcase/datasets'
+
 /** The page origins the lookup admits by CORS. Only the legacy server calls it cross-origin. */
 export const MOCK_SHOWCASE_ORIGINS: readonly string[] = [LEGACY_BASE_URL]
 

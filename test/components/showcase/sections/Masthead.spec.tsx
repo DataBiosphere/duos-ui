@@ -56,7 +56,7 @@ type Logos = { src: string, alt: string, url?: string }[]
 const configWith = (logos: Logos = [], sections: ShowcasePartialInput['sections'] = {}): ShowcaseConfig =>
   ShowcaseConfigSchema.parse(resolveShowcase({ sections: { masthead: { enabled: true, logos }, ...sections } as ShowcasePartialInput['sections'] }))
 
-const LIVE: ShowcaseHandoffs = { enabled: true, signedIn: false }
+const LIVE: ShowcaseHandoffs = { enabled: true }
 
 const LocationProbe = () => {
   const location = useLocation()
@@ -67,7 +67,7 @@ const renderMasthead = (config = configWith(), handoffs = LIVE) => render(
   <MemoryRouter initialEntries={['/showcase/quillmere']}>
     <LocationProbe />
     <Routes>
-      <Route path="/showcase/quillmere" element={<ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} registry={registry} />} />
+      <Route path="/showcase/quillmere" element={<ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} lookupsEnabled registry={registry} />} />
       <Route path="*" element={<div>Elsewhere</div>} />
     </Routes>
   </MemoryRouter>,
@@ -182,19 +182,15 @@ describe('Masthead', () => {
       expect(screen.getByTestId('location').textContent).toBe('/datalibrary')
     })
 
-    it('tells a visitor who is not signed in that search needs sign-in', () => {
+    // The page is behind sign-in (DT-4565), so search needs no sign-in note.
+    it('has no note while handoffs open', () => {
       renderMasthead()
-      expect(searchBox()).toHaveAccessibleDescription('Sign-in required')
-      expect(searchButton()).toHaveAccessibleDescription('Sign-in required')
-    })
-
-    it('has no sign-in note for a signed-in visitor', () => {
-      renderMasthead(configWith(), { enabled: true, signedIn: true })
       expect(searchBox()).not.toHaveAccessibleDescription()
+      expect(searchButton()).not.toHaveAccessibleDescription()
     })
 
     it('turns search off in a production-data preview and says so', async () => {
-      renderMasthead(configWith(), { enabled: false, signedIn: true })
+      renderMasthead(configWith(), { enabled: false })
       expect(searchBox()).toBeDisabled()
       expect(searchButton()).toBeDisabled()
       expect(searchBox()).toHaveAccessibleDescription(SEARCH_UNAVAILABLE_TEXT)

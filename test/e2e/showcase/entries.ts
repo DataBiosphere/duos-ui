@@ -11,3 +11,8 @@ export const E2E_PARTNER: RegistryEntry = { key: 'quillmere', title: 'Quillmere 
 export const E2E_HIDDEN: RegistryEntry = { key: 'e2e-hidden', title: 'Hidden Synthetic Data', status: 'hidden', flagship: false, order: 2 }
 /** Local request-flow testing against consent's seeded fixture (DT-4358); see `index.ts`. */
 export const E2E_REQUEST_FLOW: RegistryEntry = { key: 'request-flow-fixture', title: 'Request Flow Fixture Data', status: 'live', flagship: false, order: 3 }
+/**
+ * Stands in for a `registry.json` entry (DT-4565): `index.ts` leaves it out of `catalogFixtureKeys`,
+ * so outside production it renders its layout only, with no lookup.
+ */
+export const E2E_REGISTRY_STAND_IN: RegistryEntry = { key: 'registry-stand-in', title: 'Registry Stand-in Data', status: 'live', flagship: false, order: 4 }

@@ -59,14 +59,14 @@ const workspace = { id: 'ws-1', name: 'Starter', description: 'A workspace', tag
 const configWith = (hero: Partial<HeroInput>, sections: ShowcasePartialInput['sections'] = {}): ShowcaseConfig =>
   ShowcaseConfigSchema.parse(resolveShowcase({ sections: { hero: { ...emptyHero, ...hero }, ...sections } as ShowcasePartialInput['sections'] }))
 
-const LIVE: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const LIVE: ShowcaseHandoffs = { enabled: true }
 
 /** 2026-11-10, midday UTC. */
 const clockAt = (day: string): Clock => () => new Date(`${day}T12:00:00Z`)
 const NOV_10 = clockAt('2026-11-10')
 
 const renderHero = (config: ShowcaseConfig, { clock = NOV_10, handoffs = LIVE }: { clock?: Clock, handoffs?: ShowcaseHandoffs } = {}) => renderWithRouter(
-  <ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} registry={registry} clock={clock} />,
+  <ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} lookupsEnabled registry={registry} clock={clock} />,
   { route: '/showcase/quillmere' },
 )
 
@@ -410,7 +410,7 @@ describe('Hero with the real masthead (D7)', () => {
       { 'masthead': { enabled: true, logos: [] }, 'featured-workspaces': { enabled: true, items: [workspace] } },
     )
     renderWithRouter(
-      <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE} registry={withMasthead} clock={NOV_10} />,
+      <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE} lookupsEnabled registry={withMasthead} clock={NOV_10} />,
       { route: '/showcase/quillmere' },
     )
     expect(screen.getAllByRole('region', { name: showcase.title })).toHaveLength(1)

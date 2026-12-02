@@ -30,7 +30,7 @@ const lookup = vi.mocked(lookupShowcaseDatasets)
 
 const showcase: RegistryEntry = { key: 'quillmere', title: 'Quillmere Data Showcase', status: 'live', flagship: false, order: 1 }
 const registry: SectionRegistry = { 'latest-data-releases': sectionRegistry['latest-data-releases'] }
-const LIVE: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const LIVE: ShowcaseHandoffs = { enabled: true }
 const TITLE = 'Latest data releases'
 
 const dataset = (n: number, overrides: Partial<DatasetSummaryInput> = {}): DatasetSummaryInput => ({
@@ -55,7 +55,7 @@ const configWith = (latest: Partial<Latest> = {}): ShowcaseConfig =>
 /** The shelf, and a button outside it, for focus that moves on. */
 const renderShelf = (config = configWith()) => renderWithRouter(
   <>
-    <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE} registry={registry} />
+    <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE} lookupsEnabled registry={registry} />
     <button type="button">Elsewhere</button>
   </>,
 )

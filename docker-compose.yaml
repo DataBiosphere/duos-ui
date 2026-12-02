@@ -1,5 +1,6 @@
-# Base compose file — shared by all three local dev modes. Never run alone; see
-# the modes below. All three are documented in full in DEVNOTES.md.
+# Base compose file — shared by all three docker compose methods. Never run alone; see
+# the methods below. DEVNOTES.md ("Run with the BFF enabled") documents them in
+# full, after the preferred method, `pnpm run start:bff`, which needs no build.
 #
 # Ensure the following configuration files exist in the project root:
 #   * public/config.json, ca-bundle.crt, server.crt, server.key, site.conf
@@ -7,23 +8,23 @@
 # Build:
 #   docker build . -t duos
 #
-# Mode 1 — standalone (bundled Postgres stands in for the consent DB):
+# Bundled Postgres (stands in for the consent DB):
 #   docker compose --env-file .env.local up -d
 #   docker-compose.override.yaml is picked up automatically (Compose's default
 #   behavior when it sits next to this file) and adds the `db` service.
 #
-# Mode 2 — against a local `consent` compose stack instead (see DEVNOTES.md):
+# Local `consent` compose stack (see DEVNOTES.md):
 #   docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.consent.yaml up -d
 #   Passing explicit -f files opts out of the automatic override.yaml merge,
 #   so the bundled `db` service is never defined and can't fight consent's
 #   `sqlproxy` for host port 5432.
 #
-# Mode 3 — against the REMOTE dev consent database, through a Cloud SQL Auth
+# REMOTE dev consent database, through a Cloud SQL Auth
 # Proxy container (see the header of docker-compose.cloudsql.yaml for setup):
 #   docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d
-#   WARNING: this mode writes BFF session rows into the shared dev database.
+#   WARNING: this method writes BFF session rows into the shared dev database.
 #
-# --env-file .env.local is required in every mode: the `${VAR:?...}`
+# --env-file .env.local is required in every method: the `${VAR:?...}`
 # placeholders below are resolved by Compose's own YAML interpolation, which
 # only reads a file literally named `.env` by default. `.env` is reserved for
 # real dev secrets (see .gitignore) and is never read by this stack.

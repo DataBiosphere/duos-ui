@@ -21,6 +21,13 @@ export const retiredShowcaseKeys: readonly string[] = registry.retiredKeys
  * Real entries land after the CI guard. */
 export const showcaseConfigs: Readonly<Record<string, ShowcasePartialInput>> = {}
 
+/**
+ * Keys whose configs name this environment's own datasets, so they make catalog lookups and open
+ * dataset handoffs in every environment (DT-4565). Only the e2e index lists any. A real entry
+ * names production identifiers, so outside production it renders its layout only.
+ */
+export const catalogFixtureKeys: readonly string[] = []
+
 /** The flagship is served at `/data`; every other showcase at `/showcase/<key>`. */
 export const showcaseRoute = ({ key, flagship }: Pick<RegistryEntry, 'key' | 'flagship'>) =>
   flagship ? '/data' : `/showcase/${key}`

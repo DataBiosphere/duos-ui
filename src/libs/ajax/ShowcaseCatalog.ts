@@ -1,4 +1,5 @@
-import { BFF_PUBLIC_SHOWCASE_DATASETS_PATH, Config } from 'src/libs/config'
+import { fetchPost, reportError } from 'src/libs/ajax/fetchAdapter'
+import { Config } from 'src/libs/config'
 import {
   AllResponseSchema,
   IdentifiersResponseSchema,
@@ -14,13 +15,11 @@ import type {
 } from 'src/types/showcase'
 
 /**
- * Anonymous showcase catalog lookups (DT-4281). BFF mode posts to the
- * same-origin public proxy; legacy mode posts to the configured
- * `showcaseApiUrl` origin. Neither falls back to apiUrl or to mock data.
- *
- * Plain fetch, not fetchAdapter: the adapter signs a visitor out on a 401 from
- * the API host and reports every non-OK status. On this anonymous route a 429
- * or a 400 is an expected answer, and no response says anything about a session.
+ * Showcase catalog lookups as the signed-in user (DT-4565): Consent's `POST /api/showcase/datasets`
+ * through `fetchAdapter`, like any other `/api` call. In BFF mode the adapter sends the session
+ * cookie and CSRF token instead of the bearer header; in either mode a 401 signs the user out.
+ * A 400, a 429 and Consent's role refusal (a 403) are expected answers here (the rate limit is one budget per user across `api/`,
+ * and a page makes one lookup per shelf), so the adapter leaves them unreported.
  */
 
 type LookupMode = LookupRequestInput['mode']
@@ -40,9 +39,15 @@ const RESPONSE_SCHEMAS = {
   stats: StatsResponseSchema,
 } as const
 
-const LOOKUP_PATH = '/showcase/datasets'
+const LOOKUP_PATH = '/api/showcase/datasets'
 
-export type ShowcaseLookupFailure = 'not_configured' | 'network' | 'http' | 'invalid_response'
+/** Statuses the adapter leaves unreported. A 403 is checked here: only Consent's role refusal is an
+ * answer, and any other 403 is reported (`lookupError`). */
+const EXPECTED_ERROR_STATUSES: readonly number[] = [400, 403, 429]
+
+/** `forbidden` is Consent's role refusal: a signed-in user without a role the lookup allows, such as
+ * a signing official who is not also a researcher. */
+export type ShowcaseLookupFailure = 'network' | 'http' | 'forbidden' | 'invalid_response'
 
 export class ShowcaseLookupError extends Error {
   readonly reason: ShowcaseLookupFailure
@@ -60,62 +65,51 @@ export class ShowcaseLookupError extends Error {
   }
 }
 
-/** The legacy lookup URL, built from the configured value's origin only. */
-function legacyLookupUrl(configured: string): string {
-  let parsed: URL | undefined
+interface AdapterError {
+  message: string
+  response?: { status: number, data?: { message?: unknown, code?: unknown }, retryAfterSeconds?: number }
+}
+
+/**
+ * Consent's error shape on a 403: `{ message, code: 403 }`, from its ForbiddenExceptionMapper. The
+ * `@RolesAllowed` refusal's message is Jersey's "User not authorized.", so this checks the shape,
+ * not the text. A CSRF rejection from the BFF (`{ error }`), or a page from something in front of
+ * Consent, has another shape.
+ */
+const isRoleRefusal = (data: { message?: unknown, code?: unknown } | undefined): boolean =>
+  data?.code === 403 && typeof data.message === 'string'
+
+/** The adapter's error as a lookup error: an HTTP status when a response arrived, else network. */
+const lookupError = (error: unknown, url: string): ShowcaseLookupError => {
+  const { message, response } = error as AdapterError
+  if (response === undefined) {
+    return new ShowcaseLookupError('network', 'Showcase lookup could not reach the server', { cause: error })
+  }
+  const { status, data, retryAfterSeconds } = response
+  if (status === 403 && isRoleRefusal(data)) {
+    return new ShowcaseLookupError('forbidden', message, { status, cause: error })
+  }
+  // The adapter skipped the report on the status alone; a 403 that is not a role refusal is a failure.
+  if (status === 403) void reportError(url, status)
+  return new ShowcaseLookupError('http', message, { status, retryAfterSeconds, cause: error })
+}
+
+async function send(request: LookupRequestInput, signal?: AbortSignal): Promise<string> {
+  const { headers } = Config.authOpts()
+  const url = `${await Config.getApiUrl()}${LOOKUP_PATH}`
   try {
-    parsed = new URL(configured)
-  }
-  catch {
-    parsed = undefined
-  }
-  if (parsed?.protocol !== 'https:' && parsed?.protocol !== 'http:') {
-    throw new ShowcaseLookupError('not_configured', 'showcaseApiUrl is not configured as an http(s) origin')
-  }
-  return `${parsed.origin}${LOOKUP_PATH}`
-}
-
-async function lookupUrl(): Promise<string> {
-  if (await Config.isBffEnabled()) {
-    return BFF_PUBLIC_SHOWCASE_DATASETS_PATH
-  }
-  return legacyLookupUrl(await Config.getShowcaseApiUrl())
-}
-
-async function errorMessage(res: Response): Promise<string> {
-  const fallback = `Showcase lookup failed with status ${res.status}`
-  if (!res.headers.get('content-type')?.includes('application/json')) return fallback
-  try {
-    const body = await res.json() as { message?: unknown }
-    return typeof body.message === 'string' ? body.message : fallback
-  }
-  catch {
-    return fallback
-  }
-}
-
-async function httpError(res: Response): Promise<ShowcaseLookupError> {
-  const retryAfter = Number.parseInt(res.headers.get('retry-after') ?? '', 10)
-  return new ShowcaseLookupError('http', await errorMessage(res), {
-    status: res.status,
-    retryAfterSeconds: Number.isNaN(retryAfter) ? undefined : retryAfter,
-  })
-}
-
-async function send(url: string, request: LookupRequestInput, signal?: AbortSignal): Promise<Response> {
-  try {
-    return await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(request),
-      credentials: 'omit',
+    const { data } = await fetchPost<string>(url, request, {
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      responseType: 'text',
+      callerHandledStatuses: EXPECTED_ERROR_STATUSES,
       signal,
     })
+    return data
   }
   catch (error) {
     // A caller's cancellation is not a lookup failure.
     if (signal?.aborted) throw error
-    throw new ShowcaseLookupError('network', 'Showcase lookup could not reach the server', { cause: error })
+    throw lookupError(error, url)
   }
 }
 
@@ -124,22 +118,19 @@ export async function lookupShowcaseDatasets<M extends LookupMode>(
   request: Extract<LookupRequestInput, { mode: M }>,
   signal?: AbortSignal,
 ): Promise<LookupResponses[M]> {
-  const res = await send(await lookupUrl(), request, signal)
-  if (!res.ok) {
-    throw await httpError(res)
-  }
+  const text = await send(request, signal)
 
   let body: unknown
   try {
-    body = await res.json()
+    body = JSON.parse(text)
   }
   catch (error) {
-    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a body that is not JSON', { status: res.status, cause: error })
+    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a body that is not JSON', { status: 200, cause: error })
   }
 
   const parsed = RESPONSE_SCHEMAS[request.mode].safeParse(body)
   if (!parsed.success) {
-    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a response outside the contract', { status: res.status, cause: parsed.error })
+    throw new ShowcaseLookupError('invalid_response', 'Showcase lookup returned a response outside the contract', { status: 200, cause: parsed.error })
   }
   return parsed.data as LookupResponses[M]
 }

@@ -10,6 +10,13 @@ auditConfig:
     # Remove this exception once a patched release is available.
     - GHSA-fc5q-39xc-vjpf
 
+overrides:
+  # minimatch 11.0.9 and later ask for brace-expansion ^5.0.12, so a lockfile
+  # update can pick 5.0.12, which GHSA-6jwq-xf8q-xcwh affects. That advisory is
+  # only on the brace-expansion repository, so pnpm audit and Dependabot miss it.
+  # Remove this once minimatch asks for brace-expansion 5.0.13 or later.
+  "brace-expansion@>=5.0.0 <5.0.13": 5.1.0
+
 allowBuilds:
   esbuild: false
 allowedDeprecatedVersions:

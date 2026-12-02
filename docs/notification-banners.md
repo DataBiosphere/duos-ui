@@ -7,7 +7,8 @@ on the DAR application and user profile pages for the `eRACommonsOutage` banner.
 ## Where the banners live
 
 Each environment reads one public object in a bucket owned by that environment's Terra project, so
-anyone with a developer role in the project can update it:
+anyone with a developer role in the project can update it (prod needs your firecloud.org
+account):
 
 | Environment | Project | Object |
 | ----------- | ------- | ------ |
@@ -75,8 +76,9 @@ rule above.
 ## Publishing a change (ops)
 
 Cloud Shell is the easiest place to do this; the bucket is reachable from any project, but you need
-a role in the environment's Terra project (`broad-dsde-<env>`) that can write objects, which every
-developer has. Replace `dev` with `staging` or `prod` as needed.
+a role in the environment's Terra project (`broad-dsde-<env>`) that can write objects. Every
+developer's everyday account has one for dev and staging; prod rejects it, so sign in with your
+firecloud.org account first. Replace `dev` with `staging` or `prod` as needed.
 
 ```sh
 gcloud storage cp gs://duos-banners-dev/dev_notifications.json .

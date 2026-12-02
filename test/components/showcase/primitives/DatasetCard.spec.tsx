@@ -11,7 +11,7 @@ import type { DatasetSummaryInput } from 'src/types/showcase'
 import { renderWithRouter } from '../../../test-utils'
 
 const NOV_10: Clock = () => new Date('2026-11-10T12:00:00Z')
-const SIGNED_IN: ShowcaseHandoffs = { enabled: true, signedIn: true }
+const HANDOFFS_OPEN: ShowcaseHandoffs = { enabled: true }
 
 const controlled: DatasetSummaryInput = {
   identifier: 'DUOS-000789',
@@ -35,7 +35,7 @@ const open: DatasetSummaryInput = {
   accessUrl: 'https://data.example.org/open-cohort',
 }
 
-const renderCard = (input: DatasetSummaryInput, handoffs = SIGNED_IN) => renderWithRouter(
+const renderCard = (input: DatasetSummaryInput, handoffs = HANDOFFS_OPEN) => renderWithRouter(
   <ShowcaseHandoffsContext.Provider value={handoffs}>
     <ShowcaseClockContext.Provider value={NOV_10}>
       <DatasetCard summary={DatasetSummarySchema.parse(input)} />
@@ -95,13 +95,8 @@ describe('DatasetCard action', () => {
     expect(link).toHaveAccessibleDescription('Example Cohort')
   })
 
-  it('labels the request as needing sign-in for a visitor who is not signed in', () => {
-    renderCard(controlled, { enabled: true, signedIn: false })
-    expect(within(card()).getByRole('link', { name: `${REQUEST_ACCESS_LABEL} (Sign-in required)` })).toBeInTheDocument()
-  })
-
   it('shows the request as text, not a link, in a production-data preview', () => {
-    renderCard(controlled, { enabled: false, signedIn: true })
+    renderCard(controlled, { enabled: false })
     expect(within(card()).queryByRole('link')).toBeNull()
     expect(card()).toHaveTextContent(REQUEST_ACCESS_LABEL)
   })

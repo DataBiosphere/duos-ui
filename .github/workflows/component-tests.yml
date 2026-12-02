@@ -77,7 +77,7 @@ jobs:
       - name: Run Vitest (server)
         run: pnpm -C server run test:coverage
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install chromium --with-deps
+        run: pnpm exec playwright install chromium
       - name: Run Vitest browser tests
         run: pnpm run test:browser
       - name: Upload server coverage
@@ -136,6 +136,8 @@ jobs:
         if: success()
         uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2.13.2
         with:
-          name: DUOS Coverage Report
+          # The action renders the headline as "Coverage Report for <name>".
+          # The name is also the key for the sticky PR comment.
+          name: DUOS
           json-summary-path: coverage/coverage-summary.json
           json-final-path: coverage/coverage-final.json

@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react'
 import { makeMockParams, makeRenderCellHelper } from './columnTestUtils'
 import { makeWorkspaceColumns } from 'src/components/data_library/columns/workspaceColumns'
 import { WorkspaceAsset } from 'src/types/library'
+import { DataUseSummary } from 'src/types/model'
 
 const makeRow = (overrides: Partial<WorkspaceAsset> = {}): WorkspaceAsset => ({
   workspaceId: 1,
@@ -179,14 +180,49 @@ describe('makeWorkspaceColumns — Tags column', () => {
   })
 })
 
+const summary: DataUseSummary = {
+  primary: [{ code: 'GRU', description: 'General research use' }],
+}
+
+describe('makeWorkspaceColumns — Access Management column', () => {
+  it('renders the access management pill', () => {
+    renderCell('accessManagement', 'open', { accessManagement: 'open' })
+    expect(screen.getByText('Open Access')).toBeInTheDocument()
+  })
+
+  it('renders an empty cell when access management is absent', () => {
+    const col = makeWorkspaceColumns().find(c => c.field === 'accessManagement')!
+    expect(col.renderCell!(mockParams(undefined, { accessManagement: undefined }))).toBeNull()
+  })
+
+  // The free-text access column stays until DT-4305, so the two headers must differ
+  it('has a header distinct from the free-text Access column', () => {
+    const headers = makeWorkspaceColumns().map(c => c.headerName)
+    expect(headers).toContain('Access Management')
+    expect(headers.filter(header => header === 'Access')).toHaveLength(1)
+  })
+})
+
+describe('makeWorkspaceColumns — Data Use column', () => {
+  it('renders one chip with the data use codes', () => {
+    renderCell('dataUse', undefined, { dataUse: summary })
+    expect(screen.getByText('GRU')).toBeInTheDocument()
+  })
+
+  it('renders an empty cell when the row has no data use', () => {
+    const col = makeWorkspaceColumns().find(c => c.field === 'dataUse')!
+    expect(col.renderCell!(mockParams(undefined, { dataUse: undefined }))).toBeNull()
+  })
+})
+
 describe('makeWorkspaceColumns — column structure', () => {
-  it('returns 10 column definitions', () => {
-    expect(makeWorkspaceColumns()).toHaveLength(10)
+  it('returns 12 column definitions', () => {
+    expect(makeWorkspaceColumns()).toHaveLength(12)
   })
 
   it('defines expected fields in order', () => {
     const fields = makeWorkspaceColumns().map(c => c.field)
-    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'platform', 'url', 'description', 'tools', 'cloud', 'access', 'tags'])
+    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'accessManagement', 'dataUse', 'platform', 'url', 'description', 'tools', 'cloud', 'access', 'tags'])
   })
 
   it('marks url, tools, and tags as non-sortable', () => {
