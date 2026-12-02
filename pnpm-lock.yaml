@@ -4,9 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@fastify/vite>@fastify/static': 10.1.12
-
 importers:
 
   .:
@@ -190,8 +187,8 @@ importers:
         specifier: 11.2.1
         version: 11.2.1
       '@fastify/static':
-        specifier: 10.1.12
-        version: 10.1.12
+        specifier: 11.0.0
+        version: 11.0.0
       '@fastify/vite':
         specifier: 10.0.0
         version: 10.0.0(fastify@5.12.8)(vite@8.1.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
@@ -651,6 +648,9 @@ packages:
 
   '@fastify/static@10.1.12':
     resolution: {integrity: sha512-D0pmf8OgurIsKiIjxC8ZJP/bCYnUSAiU6PS/se/6Me63UoliAu8FqrzDRX8FdgJMqFMXy45ISlfUZ1Gi6AJnqA==}
+
+  '@fastify/static@11.0.0':
+    resolution: {integrity: sha512-QCa8K1wesN35bBXnI0zmXJWjUoisrTtiaXJpbGBUjWH6vATzQ9B0Z4GVjmoF08N7CtLHAOvUWzpUqxrFIJBuMQ==}
 
   '@fastify/vite@10.0.0':
     resolution: {integrity: sha512-YgLsEIcZzzPDu70ycIZ0Q/DQlGyfvbuh8nBhRJ5fuNDdq1HyOVjHjFUgKO+TOkOafsfDtGMo+SVh047J/4w9QA==}
@@ -1616,8 +1616,8 @@ packages:
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
 
-  content-disposition@3.0.0:
-    resolution: {integrity: sha512-ZH/0Xs9rMIFWCOmGdmS9eHBTF62qqQYNz4nVjQhkdIO/a0fCP4UIM3mRz/wiqL0L14YgAz/1xio4OaSY4+ON/A==}
+  content-disposition@3.1.0:
+    resolution: {integrity: sha512-6lwVDK9bsenmMu7hxcLuUiu+FzFBDAdfQR1LKbE+SCo7/Qfpm2NG8X9f8AJgumfoVID/4r1stSxcmCeiT7pfkQ==}
     engines: {node: '>=22'}
 
   convert-source-map@1.9.0:
@@ -2292,6 +2292,10 @@ packages:
     resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
     engines: {node: 20 || >=22}
 
+  lru-cache@11.5.4:
+    resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
+    engines: {node: 20 || >=22}
+
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -2522,8 +2526,8 @@ packages:
   path-parse@1.0.7:
     resolution: {integrity: sha512-LDJzPVEEEPR+y48z93A0Ed0yXb8pAByGWo/k5YYdYgpY2/2EsOsksJrq7lOHxryrVOn1ejG6oAp8ahvOIQD8sw==}
 
-  path-scurry@3.0.0:
-    resolution: {integrity: sha512-1pTbQqH1wIwMi/eleQ5leFTTCkzFsPcgXNjwOA8YGGW/W4/kHT3dssE7Z6NH+zuqNLOzOB0uaD61yl7cAcVhgg==}
+  path-scurry@3.0.3:
+    resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==}
     engines: {node: 18 || 20 || >=22}
 
   path-to-regexp@8.4.2:
@@ -3679,9 +3683,19 @@ snapshots:
   '@fastify/static@10.1.12':
     dependencies:
       '@fastify/accept-negotiator': 2.1.2
-      '@fastify/error': 4.2.1
+      '@fastify/error': 4.3.0
       '@fastify/send': 4.2.1
-      content-disposition: 3.0.0
+      content-disposition: 3.1.0
+      fastify-plugin: 6.0.1
+      fastq: 1.20.3
+      glob: 14.0.6
+
+  '@fastify/static@11.0.0':
+    dependencies:
+      '@fastify/accept-negotiator': 2.1.2
+      '@fastify/error': 4.3.0
+      '@fastify/send': 4.2.1
+      content-disposition: 3.1.0
       fastify-plugin: 6.0.1
       fastq: 1.20.3
       glob: 14.0.6
@@ -4593,7 +4607,7 @@ snapshots:
 
   comma-separated-tokens@2.0.3: {}
 
-  content-disposition@3.0.0: {}
+  content-disposition@3.1.0: {}
 
   convert-source-map@1.9.0: {}
 
@@ -4983,7 +4997,7 @@ snapshots:
     dependencies:
       minimatch: 11.0.10
       minipass: 7.1.3
-      path-scurry: 3.0.0
+      path-scurry: 3.0.3
 
   google-auth-library@11.3.4:
     dependencies:
@@ -5281,6 +5295,8 @@ snapshots:
       js-tokens: 4.0.0
 
   lru-cache@11.5.3: {}
+
+  lru-cache@11.5.4: {}
 
   lz-string@1.5.0: {}
 
@@ -5655,9 +5671,9 @@ snapshots:
 
   path-parse@1.0.7: {}
 
-  path-scurry@3.0.0:
+  path-scurry@3.0.3:
     dependencies:
-      lru-cache: 11.5.3
+      lru-cache: 11.5.4
       minipass: 7.1.3
 
   path-to-regexp@8.4.2: {}
