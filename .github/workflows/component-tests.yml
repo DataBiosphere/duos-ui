@@ -77,7 +77,7 @@ jobs:
       - name: Run Vitest (server)
         run: pnpm -C server run test:coverage
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install chromium --with-deps
+        run: pnpm exec playwright install chromium
       - name: Run Vitest browser tests
         run: pnpm run test:browser
       - name: Upload server coverage
