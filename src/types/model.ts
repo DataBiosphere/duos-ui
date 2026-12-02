@@ -481,6 +481,7 @@ export interface Workspace {
   cloud?: string[]
   description: string
   tools?: string[]
+  /** @deprecated Read-only free text kept from before DT-4305. Use accessManagement. */
   access?: string
   tags?: string[]
   accessManagement?: AccessManagementType | null

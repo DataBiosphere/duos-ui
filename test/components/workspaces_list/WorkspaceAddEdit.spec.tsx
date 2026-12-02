@@ -44,7 +44,6 @@ describe('WorkspaceAddEdit component', () => {
     await user.type(container.querySelector('#platform')!, 'New Platform')
     await user.type(container.querySelector('#url')!, 'https://example.com')
     await user.type(container.querySelector('#description')!, 'New Description')
-    await user.type(container.querySelector('#access')!, 'open')
     await user.click(container.querySelector('.collaborator-form-add-save-button')!)
     expect(collected).toHaveLength(1)
     expect(collected[0].name).toBe('New Workspace')
@@ -77,7 +76,6 @@ describe('WorkspaceAddEdit component', () => {
     await user.keyboard('AWS')
     await user.keyboard('{Enter}')
     await user.type(container.querySelector('#description')!, 'Cloud workspace description')
-    await user.type(container.querySelector('#access')!, 'open')
     await user.click(container.querySelector('.collaborator-form-add-save-button')!)
     expect(collected).toHaveLength(1)
     expect(collected[0].cloud).toEqual(['Oracle', 'AWS'])
@@ -104,6 +102,53 @@ describe('WorkspaceAddEdit component', () => {
     const [updated] = onWorkspaceChange.mock.calls[0] as [Workspace[]]
     expect(updated[0].name).toBe('Analysis Workspace Edited')
     expect(updated[0].workspaceId).toBe(1)
+  })
+
+  it('shows no free-text Access input', () => {
+    const { container } = render(
+      <WorkspaceAddEdit id={-1} workspace={undefined} workspaces={[]} closeAction={vi.fn()} onWorkspaceChange={vi.fn()} />,
+    )
+    expect(container.querySelector('#access')).toBeNull()
+  })
+
+  it('keeps a stored access value when a workspace is edited', async () => {
+    const user = userEvent.setup()
+    const onWorkspaceChange = vi.fn()
+    const { container } = render(
+      <WorkspaceAddEdit
+        id={0}
+        workspace={sampleWorkspace}
+        workspaces={[sampleWorkspace]}
+        closeAction={vi.fn()}
+        onWorkspaceChange={onWorkspaceChange}
+      />,
+    )
+    await user.type(container.querySelector('#name')!, ' v2')
+    await user.click(container.querySelector('.collaborator-form-add-save-button')!)
+
+    const [updated] = onWorkspaceChange.mock.calls[0] as [Workspace[]]
+    expect(updated[0].access).toBe('controlled')
+  })
+
+  it('saves a new workspace without an access key', async () => {
+    const user = userEvent.setup()
+    const collected: Workspace[] = []
+    const { container } = render(
+      <WorkspaceAddEdit
+        id={-1}
+        workspace={undefined}
+        workspaces={[]}
+        closeAction={vi.fn()}
+        onWorkspaceChange={(items) => { collected.splice(0, collected.length, ...items) }}
+      />,
+    )
+    await user.type(container.querySelector('#name')!, 'New Workspace')
+    await user.type(container.querySelector('#platform')!, 'Terra')
+    await user.type(container.querySelector('#url')!, 'https://example.com')
+    await user.type(container.querySelector('#description')!, 'Description')
+    await user.click(container.querySelector('.collaborator-form-add-save-button')!)
+
+    expect(collected[0]).not.toHaveProperty('access')
   })
 })
 
@@ -149,18 +194,16 @@ describe('WorkspaceAddEdit data use and access management', () => {
     expect(saved[0][0].dataUse).toBeUndefined()
   })
 
-  it('saves the access management and data use that are set, beside the free-text access', async () => {
+  it('saves the access management and data use that are set', async () => {
     const user = userEvent.setup()
     const { container, saved } = renderForm()
     await fillRequired(user, container)
-    await user.type(container.querySelector('#access')!, 'Registered users')
     await user.click(container.querySelector('#workspace_accessManagement_external')!)
     await user.click(container.querySelector('#workspace_primaryConsent_generalResearchUse')!)
     await user.click(container.querySelector('#workspace_pub')!)
     await save(user, container)
 
     expect(saved[0][0]).toMatchObject({
-      access: 'Registered users',
       accessManagement: 'external',
       dataUse: { generalUse: true, publicationResults: true },
     })
