@@ -492,3 +492,36 @@ describe('workspaceAsset — duosIdentifier', () => {
     expect(rows.map(row => row.duosIdentifier)).toEqual(['DUOS-W-000012', ''])
   })
 })
+
+describe('workspaceAsset — data use and access management filters', () => {
+  const withDataUse = (bucket: ReturnType<typeof makeBucket>, values: Array<Record<string, unknown>>) => {
+    bucket.study_details!.hits!.hits![0]._source!.study!.assets!.workspaces!.forEach((entry, index) => Object.assign(entry, values[index]))
+    return bucket
+  }
+  const term = (code: string) => ({ code, description: code })
+  const response = makeResponse([withDataUse(makeBucket(1, [{ workspaceId: 1 }, { workspaceId: 2 }, { workspaceId: 3 }, { workspaceId: 4 }]), [
+    { platform: 'A', accessManagement: 'open', dataUseSummary: { primary: [term('GRU')], secondary: [term('NPU')] } },
+    { platform: 'A', accessManagement: 'controlled', dataUseSummary: { primary: [term('HMB')], secondary: [term('NPU')] } },
+    {},
+    { platform: 'B', accessManagement: 'open', dataUseSummary: { primary: [term('GRU')], secondary: [term('PUB')] } },
+  ])])
+  const ids = (result: ReturnType<typeof workspaceAsset.transformResponse>) => result.items.map(item => workspaceAsset.getRowId(item))
+
+  it('keeps only the rows that match, and counts only those', () => {
+    const result = workspaceAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, workspaceAccessManagement: ['controlled'] })
+    expect(ids(result)).toEqual([2])
+    expect(result.total).toBe(1)
+  })
+
+  it('narrows by modifier among rows with the same primary code', () => {
+    const result = workspaceAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, workspaceDataUse: ['GRU'], workspaceDataUseModifiers: ['PUB'] })
+    expect(ids(result)).toEqual([4])
+    expect(result.total).toBe(1)
+  })
+
+  it('combines with the existing filters on the tab', () => {
+    const result = workspaceAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, workspacePlatform: ['A'], workspaceDataUse: ['GRU'] })
+    expect(ids(result)).toEqual([1])
+    expect(result.total).toBe(1)
+  })
+})

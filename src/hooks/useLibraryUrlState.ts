@@ -17,7 +17,13 @@ type ArrayFilterParamConfig = {
     | 'modelLicense'
     | 'modelCloud'
     | 'modelTags'
+    | 'modelAccessManagement'
+    | 'modelDataUse'
+    | 'modelDataUseModifiers'
     | 'workspaceCloud'
+    | 'workspaceAccessManagement'
+    | 'workspaceDataUse'
+    | 'workspaceDataUseModifiers'
     | 'presentationEvent'
     | 'presentationFormat'
     | 'presentationAccess'
@@ -66,7 +72,13 @@ const ARRAY_FILTER_PARAM_CONFIG: ArrayFilterParamConfig[] = [
   { key: 'modelLicense', param: 'modelLicense' },
   { key: 'modelCloud', param: 'modelCloud' },
   { key: 'modelTags', param: 'modelTags' },
+  { key: 'modelAccessManagement', param: 'modelAccessManagement' },
+  { key: 'modelDataUse', param: 'modelDataUse' },
+  { key: 'modelDataUseModifiers', param: 'modelDataUseModifiers' },
   { key: 'workspaceCloud', param: 'workspaceCloud' },
+  { key: 'workspaceAccessManagement', param: 'workspaceAccessManagement' },
+  { key: 'workspaceDataUse', param: 'workspaceDataUse' },
+  { key: 'workspaceDataUseModifiers', param: 'workspaceDataUseModifiers' },
   { key: 'presentationEvent', param: 'presentationEvent' },
   { key: 'presentationFormat', param: 'presentationFormat' },
   { key: 'presentationAccess', param: 'presentationAccess' },

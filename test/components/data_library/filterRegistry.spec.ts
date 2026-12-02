@@ -22,6 +22,12 @@ const availableFilters: AvailableFilters = {
   modelCloud: [],
   modelTags: [],
   workspaceCloud: [],
+  modelAccessManagement: [],
+  modelDataUse: [],
+  modelDataUseModifiers: [],
+  workspaceAccessManagement: [],
+  workspaceDataUse: [],
+  workspaceDataUseModifiers: [],
   presentationEvent: [],
   presentationFormat: [],
   presentationAccess: [],
@@ -60,12 +66,12 @@ describe('filterRegistry', () => {
 
   it('returns the model-specific filters', () => {
     const modelFilters = getFilterSectionsForAsset(AssetType.MODELS, availableFilters)
-    expect(modelFilters.map(section => section.key)).toEqual(['modelFormat', 'modelLicense', 'modelCloud', 'modelTags'])
+    expect(modelFilters.map(section => section.key)).toEqual(['modelAccessManagement', 'modelDataUse', 'modelDataUseModifiers', 'modelFormat', 'modelLicense', 'modelCloud', 'modelTags'])
   })
 
   it('returns the workspace-specific filters', () => {
     const workspaceFilters = getFilterSectionsForAsset(AssetType.WORKSPACES, availableFilters)
-    expect(workspaceFilters.map(section => section.key)).toEqual(['workspaceTools', 'workspacePlatform', 'workspaceCloud'])
+    expect(workspaceFilters.map(section => section.key)).toEqual(['workspaceAccessManagement', 'workspaceDataUse', 'workspaceDataUseModifiers', 'workspaceTools', 'workspacePlatform', 'workspaceCloud'])
   })
 
   it('returns the presentation-specific filters', () => {
@@ -396,6 +402,21 @@ describe('filterRegistry — model and workspace query clauses', () => {
 
   it('builds no clause for an unselected filter', () => {
     expect(buildActiveFilterClauses(EMPTY_FILTERS)).toEqual([])
+  })
+})
+
+// Exact codes: match_phrase on `RS` would also admit an `RS-PD` modifier.
+describe('filterRegistry — model and workspace data use query clauses', () => {
+  it.each([
+    ['modelAccessManagement', 'study.assets.models.accessManagement'],
+    ['modelDataUse', 'study.assets.models.dataUseSummary.primary.code'],
+    ['modelDataUseModifiers', 'study.assets.models.dataUseSummary.secondary.code'],
+    ['workspaceAccessManagement', 'study.assets.workspaces.accessManagement'],
+    ['workspaceDataUse', 'study.assets.workspaces.dataUseSummary.primary.code'],
+    ['workspaceDataUseModifiers', 'study.assets.workspaces.dataUseSummary.secondary.code'],
+  ])('%s queries %s on its keyword subfield', (key, field) => {
+    const clauses = buildActiveFilterClauses({ ...EMPTY_FILTERS, [key]: ['x'] })
+    expect(clauses).toEqual([{ bool: { should: [{ term: { [`${field}.keyword`]: 'x' } }] } }])
   })
 })
 

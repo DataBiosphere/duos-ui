@@ -1,5 +1,5 @@
 import { AccessManagement, AssetDataUseFields, AssetDataUseWire } from 'src/types/library'
-import { AccessManagementType, DataUseSummary } from 'src/types/model'
+import { AccessManagementType, DataUseSummary, DataUseTerm } from 'src/types/model'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -44,3 +44,18 @@ export const toAssetDataUseFields = (entry: AssetDataUseWire): AssetDataUseField
   accessManagement: isAccessManagement(entry.accessManagement) ? entry.accessManagement : undefined,
   dataUse: isSummary(entry.dataUseSummary) ? entry.dataUseSummary : undefined,
 })
+
+export interface AssetDataUseFilters {
+  accessManagement: string[]
+  dataUse: string[]
+  dataUseModifiers: string[]
+}
+
+const hasAnyCode = (terms: DataUseTerm[] | undefined, codes: string[]) =>
+  codes.length === 0 || (terms ?? []).some(term => codes.includes(term.code))
+
+/** Each list matches any of its values, and the lists combine with AND, like the dataset filters. */
+export const matchesAssetDataUseFilters = (row: AssetDataUseFields, filters: AssetDataUseFilters): boolean =>
+  (filters.accessManagement.length === 0 || (row.accessManagement !== undefined && filters.accessManagement.includes(row.accessManagement)))
+  && hasAnyCode(row.dataUse?.primary, filters.dataUse)
+  && hasAnyCode(row.dataUse?.secondary, filters.dataUseModifiers)

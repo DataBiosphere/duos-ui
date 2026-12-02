@@ -178,6 +178,12 @@ describe('useLibraryUrlState', () => {
     ['modelCloud', 'AWS'],
     ['modelTags', 'vision'],
     ['workspaceCloud', 'GCP'],
+    ['modelAccessManagement', 'open'],
+    ['modelDataUse', 'HMB'],
+    ['modelDataUseModifiers', 'NPU'],
+    ['workspaceAccessManagement', 'controlled'],
+    ['workspaceDataUse', 'GRU'],
+    ['workspaceDataUseModifiers', 'PUB'],
   ]
 
   describe('useLibraryUrlState — model and workspace params', () => {

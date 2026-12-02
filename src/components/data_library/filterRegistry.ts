@@ -23,7 +23,13 @@ type ArrayFilterKey =
   | 'modelLicense'
   | 'modelCloud'
   | 'modelTags'
+  | 'modelAccessManagement'
+  | 'modelDataUse'
+  | 'modelDataUseModifiers'
   | 'workspaceCloud'
+  | 'workspaceAccessManagement'
+  | 'workspaceDataUse'
+  | 'workspaceDataUseModifiers'
   | 'presentationEvent'
   | 'presentationFormat'
   | 'presentationAccess'
@@ -53,7 +59,13 @@ const ARRAY_FILTER_KEYS: ArrayFilterKey[] = [
   'modelLicense',
   'modelCloud',
   'modelTags',
+  'modelAccessManagement',
+  'modelDataUse',
+  'modelDataUseModifiers',
   'workspaceCloud',
+  'workspaceAccessManagement',
+  'workspaceDataUse',
+  'workspaceDataUseModifiers',
   'presentationEvent',
   'presentationFormat',
   'presentationAccess',
@@ -108,7 +120,13 @@ const FILTER_CONTROL_BY_KEY: Record<FilterKey, LibraryFilterSectionControl> = {
   modelLicense: 'checkbox',
   modelCloud: 'checkbox',
   modelTags: 'checkbox',
+  modelAccessManagement: 'checkbox',
+  modelDataUse: 'checkbox',
+  modelDataUseModifiers: 'checkbox',
   workspaceCloud: 'checkbox',
+  workspaceAccessManagement: 'checkbox',
+  workspaceDataUse: 'checkbox',
+  workspaceDataUseModifiers: 'checkbox',
   presentationEvent: 'checkbox',
   presentationFormat: 'checkbox',
   presentationAccess: 'checkbox',
@@ -148,7 +166,13 @@ export const EMPTY_FILTERS: FilterState = {
   modelLicense: [],
   modelCloud: [],
   modelTags: [],
+  modelAccessManagement: [],
+  modelDataUse: [],
+  modelDataUseModifiers: [],
   workspaceCloud: [],
+  workspaceAccessManagement: [],
+  workspaceDataUse: [],
+  workspaceDataUseModifiers: [],
   presentationEvent: [],
   presentationFormat: [],
   presentationAccess: [],
@@ -237,7 +261,13 @@ export const isFilterActive = (key: FilterKey, filters: FilterState): boolean =>
     case 'modelLicense':
     case 'modelCloud':
     case 'modelTags':
+    case 'modelAccessManagement':
+    case 'modelDataUse':
+    case 'modelDataUseModifiers':
     case 'workspaceCloud':
+    case 'workspaceAccessManagement':
+    case 'workspaceDataUse':
+    case 'workspaceDataUseModifiers':
     case 'presentationEvent':
     case 'presentationFormat':
     case 'presentationAccess':
@@ -304,7 +334,13 @@ const getFilterOptions = (key: FilterKey, availableFilters: AvailableFilters) =>
     case 'modelLicense':
     case 'modelCloud':
     case 'modelTags':
+    case 'modelAccessManagement':
+    case 'modelDataUse':
+    case 'modelDataUseModifiers':
     case 'workspaceCloud':
+    case 'workspaceAccessManagement':
+    case 'workspaceDataUse':
+    case 'workspaceDataUseModifiers':
     case 'presentationEvent':
     case 'presentationFormat':
     case 'presentationAccess':
@@ -573,6 +609,48 @@ const FILTER_DEFINITIONS: Record<FilterKey, FilterDefinition> = {
     buildClause: filters =>
       filters.modelTags.length > 0
         ? matchAny('study.assets.models.tags', filters.modelTags)
+        : undefined,
+  },
+  modelAccessManagement: {
+    label: 'Access Request Process (AI Models)',
+    buildClause: filters =>
+      filters.modelAccessManagement.length > 0
+        ? termAny('study.assets.models.accessManagement', filters.modelAccessManagement)
+        : undefined,
+  },
+  modelDataUse: {
+    label: 'Data Use (AI Models)',
+    buildClause: filters =>
+      filters.modelDataUse.length > 0
+        ? termAny('study.assets.models.dataUseSummary.primary.code', filters.modelDataUse)
+        : undefined,
+  },
+  modelDataUseModifiers: {
+    label: 'Data Use Modifiers (AI Models)',
+    buildClause: filters =>
+      filters.modelDataUseModifiers.length > 0
+        ? termAny('study.assets.models.dataUseSummary.secondary.code', filters.modelDataUseModifiers)
+        : undefined,
+  },
+  workspaceAccessManagement: {
+    label: 'Access Request Process (Workspaces)',
+    buildClause: filters =>
+      filters.workspaceAccessManagement.length > 0
+        ? termAny('study.assets.workspaces.accessManagement', filters.workspaceAccessManagement)
+        : undefined,
+  },
+  workspaceDataUse: {
+    label: 'Data Use (Workspaces)',
+    buildClause: filters =>
+      filters.workspaceDataUse.length > 0
+        ? termAny('study.assets.workspaces.dataUseSummary.primary.code', filters.workspaceDataUse)
+        : undefined,
+  },
+  workspaceDataUseModifiers: {
+    label: 'Data Use Modifiers (Workspaces)',
+    buildClause: filters =>
+      filters.workspaceDataUseModifiers.length > 0
+        ? termAny('study.assets.workspaces.dataUseSummary.secondary.code', filters.workspaceDataUseModifiers)
         : undefined,
   },
   workspaceCloud: {
