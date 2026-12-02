@@ -182,7 +182,7 @@ describe('makeWorkspaceColumns — Access Management column', () => {
     expect(col.renderCell!(mockParams(undefined, { accessManagement: undefined }))).toBeNull()
   })
 
-  // The free-text access column stays until DT-4305, so the two headers must differ
+  // DT-4305 retired the free-text access column, so Access Management is the only one.
   it('is the only access column, with no free-text Access column', () => {
     const headers = makeWorkspaceColumns().map(c => c.headerName)
     expect(headers).toContain('Access Management')

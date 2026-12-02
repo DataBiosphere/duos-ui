@@ -349,6 +349,15 @@ describe('useLibraryUrlState — retired datasets-cited params', () => {
     expect(search).not.toContain('presentationsDatasetsCited')
     expect(search).not.toContain('publicationsDatasetsCited')
   })
+
+  it('strips the retired workspaceAccess param on the next URL write', () => {
+    renderWithRouter(<RetiredParamHarness />, { route: '/?tab=workspaces&workspaceAccess=open' })
+    fireEvent.click(document.getElementById('set-query')!)
+
+    const search = document.getElementById('search')!.textContent!
+    expect(search).toContain('query=brca')
+    expect(search).not.toContain('workspaceAccess')
+  })
 })
 
 const PresentationPublicationHarness = ({ filters }: { filters: FilterState }) => {
