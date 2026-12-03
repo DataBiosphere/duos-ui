@@ -40,7 +40,7 @@ describe('collectLinks', () => {
     ])
   })
 
-  it('skips announcements outside their date window, as the page does', () => {
+  it('skips expired announcements, and checks current ones and those not started yet', () => {
     const hero = showcase('partner', {
       hero: {
         enabled: true,
@@ -52,7 +52,15 @@ describe('collectLinks', () => {
       },
     })
 
-    expect([...collectLinks([hero], () => new Date('2026-11-13T12:00:00Z')).keys()]).toEqual(['https://now.example.org/'])
+    expect([...collectLinks([hero], () => new Date('2026-11-13T12:00:00Z')).keys()]).toEqual(['https://now.example.org/', 'https://later.example.org/'])
+  })
+
+  it('keeps a section\'s links whatever its own event dates are', () => {
+    const conference = showcase('partner', {
+      'community-conference': { enabled: true, startDate: '2026-05-01', endDate: '2026-05-03', registration: { state: 'open', url: 'https://conference.example.org/register' } },
+    })
+
+    expect([...collectLinks([conference], () => new Date('2026-11-13T12:00:00Z')).keys()]).toEqual(['https://conference.example.org/register'])
   })
 
   it('skips same-origin paths, anchors and disabled sections', () => {
@@ -151,7 +159,40 @@ describe('checkLink', () => {
     const { sleep, options } = setup(() => answer(429, { 'retry-after': '0' }))
 
     expect(await checkLink('https://busy.example.org/', options)).toEqual({ kind: 'unverified', httpStatus: 429, reason: 'answered 429, after 3 attempts' })
-    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([0, 0])
+    // A Retry-After of 0 still waits the backoff.
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([10, 20])
+  })
+
+  const redirect = (location: string) => answer(302, { location })
+
+  it('follows redirects itself, to public https hosts only', async () => {
+    const { fetchMock, options } = setup(url => url === 'https://old.example.org/a' ? redirect('/b') : url === 'https://old.example.org/b' ? redirect('https://new.example.org/') : answer(200))
+
+    expect(await checkLink('https://old.example.org/a', options)).toEqual({ kind: 'ok' })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['https://old.example.org/a', 'https://old.example.org/b', 'https://new.example.org/'])
+    expect(fetchMock.mock.calls.every(([, init]) => init?.redirect === 'manual')).toBe(true)
+  })
+
+  it.each([
+    ['http://plain.example.org/', 'http://plain.example.org'],
+    ['https://169.254.169.254/latest/meta-data', 'https://169.254.169.254'],
+    ['https://[::1]/', 'https://[::1]'],
+    ['https://localhost:8443/', 'https://localhost:8443'],
+    ['https://vault.internal/', 'https://vault.internal'],
+    ['https://localhost./', 'https://localhost.'],
+    ['https://metadata.google.internal./', 'https://metadata.google.internal.'],
+    ['https://intranet/', 'https://intranet'],
+  ])('does not request a redirect to %s, and reports the link as unverified', async (target, shown) => {
+    const { fetchMock, options } = setup(() => redirect(target))
+
+    expect(await checkLink('https://moved.example.org/', options)).toEqual({ kind: 'unverified', reason: `redirects to ${shown}, which the check does not request` })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['https://moved.example.org/', 'https://moved.example.org/'])
+  })
+
+  it('reports a redirect loop as broken', async () => {
+    const { options } = setup(() => redirect('https://loop.example.org/'))
+
+    expect(await checkLink('https://loop.example.org/', options)).toEqual({ kind: 'broken', reason: 'no answer (more than 10 redirects), after 3 attempts' })
   })
 })
 
@@ -171,6 +212,40 @@ describe('checkLinks', () => {
     expect(report.unverified.map(finding => [finding.url, finding.locations.length])).toEqual([['https://partner.example.org/', 3]])
     // One HEAD and one GET per link, however often it appears.
     expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('requests one host one link at a time, and several hosts at once', async () => {
+    const pages = (host: string) => ({ enabled: true, items: [1, 2, 3].map(n => ({ id: `${host}-${n}`, url: `https://${host}.example.org/${n}` })) })
+    const active = new Map<string, number>()
+    let mostPerHost = 0
+    let mostAtOnce = 0
+    const { options } = setup(async (url) => {
+      const { host } = new URL(url)
+      active.set(host, (active.get(host) ?? 0) + 1)
+      mostPerHost = Math.max(mostPerHost, active.get(host) ?? 0)
+      mostAtOnce = Math.max(mostAtOnce, [...active.values()].reduce((sum, count) => sum + count, 0))
+      await new Promise(resolve => setTimeout(resolve, 1))
+      active.set(host, (active.get(host) ?? 0) - 1)
+      return answer(200)
+    })
+
+    const report = await checkLinks([showcase('partner', { 'featured-tools': pages('a'), 'notebooks': pages('b') })], options)
+
+    expect(report.checked).toBe(6)
+    expect(mostPerHost).toBe(1)
+    expect(mostAtOnce).toBe(2)
+  })
+
+  it('reports a value that is not a URL as broken and checks the other links', async () => {
+    const { options } = setup((url) => {
+      if (!URL.canParse(url)) throw new TypeError('Invalid URL')
+      return answer(200)
+    })
+
+    const report = await checkLinks([showcase('partner', { hero: { enabled: true, cta: { url: 'https://' }, more: { url: 'https://ok.example.org/' } } })], options)
+
+    expect(report.checked).toBe(2)
+    expect(report.broken.map(finding => finding.url)).toEqual(['https://'])
   })
 
   it('requests nothing when there are no links', async () => {
