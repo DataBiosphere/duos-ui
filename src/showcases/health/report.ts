@@ -3,14 +3,15 @@
  * link checks, how long each has been open, the Markdown job summary and whether the run fails.
  *
  * - Failing: an unavailable identifier, a lookup that failed after its retries, a broken link.
- * - Listed only: an empty computed shelf, a link that could not be verified, and a disabled lookup
- *   (Consent answered 405), which skips the remaining identifier checks.
+ * - Listed only: an empty computed shelf, a link that could not be verified, and a run without a
+ *   lookup token, which skips the identifier checks. A run that should have had one fails.
  *
  * Every run lists every open problem and fails while one is open. The summary puts problems first
  * seen today above those still open. On the weekly digest day it also shows how long each one has
  * been open. `firstSeen` dates carry over from the previous run's history file.
  */
 import type { IdentifierReport } from './checkIdentifiers'
+import type { LookupSkipReason } from './lookup'
 import type { LinkFinding, LinkReport } from './checkLinks'
 
 export interface Finding {
@@ -43,6 +44,9 @@ const linkFinding = (failing: boolean, kind: Finding['kind'], link: LinkFinding)
   where: link.locations.map(({ showcase, status, path }) => `${showcase}${hiddenNote(status)} \`${path}\``).join('; '),
   detail: `${plain(link.url)}: ${plain(link.reason)}`,
 })
+
+/** A run that should have had a lookup token and got none: its identifiers went unchecked. */
+export const TOKEN_FAILED: Finding = { id: 'lookup-token', failing: true, kind: 'Lookup failed', where: 'every showcase', detail: 'could not get the lookup token' }
 
 export function collectFindings(identifiers: IdentifierReport, links: LinkReport): Finding[] {
   const shelf = ({ showcase, status, section }: { showcase: string, status: string, section: string }) =>
@@ -90,11 +94,12 @@ export function parseHistory(text: string | undefined): History {
 }
 
 /**
- * The id prefixes of findings this run could not check: every dataset finding when the lookup is
- * off, otherwise those of each shelf whose lookup failed. Their history carries over unchanged.
+ * The id prefixes of findings this run could not check: every dataset finding when the lookup was
+ * skipped or stopped answering, otherwise those of each shelf whose lookup failed. Their history
+ * carries over unchanged.
  */
 export function uncheckedPrefixes(identifiers: IdentifierReport): string[] {
-  if (identifiers.lookupDisabled || identifiers.lookupUnreachable) return ['unavailable:', 'empty-shelf:', 'lookup-failed:']
+  if (identifiers.lookupSkipped || identifiers.lookupUnreachable) return ['unavailable:', 'empty-shelf:', 'lookup-failed:']
   return identifiers.lookupFailures.flatMap(({ showcase, section }) => [`unavailable:${showcase}:${section}:`, `empty-shelf:${showcase}:${section}`])
 }
 
@@ -119,8 +124,9 @@ export interface SummaryInput {
   findings: readonly Finding[]
   history: History
   today: string
-  lookupDisabled: boolean
-  /** A lookup failed every retry, so the remaining dataset checks were skipped. */
+  /** Why the dataset checks were skipped, if they were. */
+  lookupSkipped?: LookupSkipReason
+  /** A lookup failed every retry or Consent refused the token, so the remaining dataset checks were skipped. */
   lookupUnreachable: boolean
   /** The Consent origin the identifiers were looked up in. */
   lookupOrigin: string
@@ -130,21 +136,25 @@ export interface SummaryInput {
   digest: boolean
 }
 
+const SKIP_NOTES: Record<LookupSkipReason, (origin: string) => string> = {
+  'no-token': () => 'No lookup token, so dataset identifiers and shelves were not checked. Set `SHOWCASE_HEALTH_TOKEN` to check them; in CI only scheduled and manual runs on `develop` against production Consent get one.',
+  'not-production': origin => `The lookup token goes only to production Consent, so dataset identifiers and shelves were not checked at ${origin}.`,
+  'token-failed': () => 'Could not get the lookup token, so dataset identifiers and shelves were not checked.',
+}
+
 export const runFails = (findings: readonly Finding[]) => findings.some(finding => finding.failing)
 
 export function renderSummary(input: SummaryInput): string {
-  const { findings, history, today, lookupDisabled, lookupUnreachable, lookupOrigin, checkedShowcases, checkedLinks, digest } = input
+  const { findings, history, today, lookupSkipped, lookupUnreachable, lookupOrigin, checkedShowcases, checkedLinks, digest } = input
   const failing = runFails(findings)
   const lines = [
     `## Showcase health check${digest ? ': weekly digest' : ''}`,
     '',
     `${failing ? '**Failing.**' : '**Passing.**'} Checked ${checkedShowcases.length} showcase(s)${checkedShowcases.length ? ` (${checkedShowcases.join(', ')})` : ''} and ${checkedLinks} link(s) on ${today}.`,
   ]
-  if (lookupDisabled) {
-    lines.push('', `> The lookup at ${lookupOrigin} answered 405: it is turned off, so the remaining dataset identifiers and shelves were not checked.`)
-  }
+  if (lookupSkipped !== undefined) lines.push('', `> ${SKIP_NOTES[lookupSkipped](lookupOrigin)}`)
   if (lookupUnreachable) {
-    lines.push('', `> The lookup at ${lookupOrigin} stopped answering, so the remaining dataset identifiers and shelves were not checked.`)
+    lines.push('', `> The lookup at ${lookupOrigin} stopped answering or refused the token, so the remaining dataset identifiers and shelves were not checked.`)
   }
   if (findings.length === 0) {
     lines.push('', 'No problems found.')
@@ -152,7 +162,7 @@ export function renderSummary(input: SummaryInput): string {
   }
   lines.push(
     '',
-    'An unavailable identifier is private, removed or never existed, or is not eligible for its section; a pin can also be outside its shelf\'s `scope`. The public lookup does not say which. Check it in the DUOS catalog with an authorized account.',
+    'An unavailable identifier is private, removed or never existed, or is not eligible for its section; a pin can also be outside its shelf\'s `scope`. The lookup does not say which. Check it in the DUOS catalog with an authorized account.',
   )
   if (findings.some(finding => finding.kind === 'Could not verify link')) {
     lines.push('', 'Open each link that could not be verified in a browser: the site refused the check, which does not show whether visitors can reach it.')

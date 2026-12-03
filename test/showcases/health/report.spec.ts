@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { IdentifierReport } from 'src/showcases/health/checkIdentifiers'
 import type { LinkReport } from 'src/showcases/health/checkLinks'
-import { collectFindings, nextHistory, parseHistory, renderSummary, runFails, uncheckedPrefixes } from 'src/showcases/health/report'
+import { collectFindings, nextHistory, parseHistory, renderSummary, runFails, TOKEN_FAILED, uncheckedPrefixes } from 'src/showcases/health/report'
 
 const IDENTIFIERS: IdentifierReport = {
   unavailable: [{ showcase: 'partner', status: 'hidden', section: 'open-access-datasets', field: 'items', identifier: 'DUOS-000999' }],
   emptyShelves: [{ showcase: 'partner', status: 'live', section: 'latest-data-releases', ranking: 'newest' }],
   lookupFailures: [],
-  lookupDisabled: false,
+  lookupSkipped: false,
   lookupUnreachable: false,
 }
 
@@ -17,7 +17,7 @@ const LINKS: LinkReport = {
   unverified: [{ url: 'https://guarded.example.org/', httpStatus: 403, reason: 'answered 403', locations: [{ showcase: 'partner', status: 'live', path: 'sections.notebooks.items.0.url' }] }],
 }
 
-const NONE: IdentifierReport = { unavailable: [], emptyShelves: [], lookupFailures: [], lookupDisabled: false, lookupUnreachable: false }
+const NONE: IdentifierReport = { unavailable: [], emptyShelves: [], lookupFailures: [], lookupSkipped: false, lookupUnreachable: false }
 const NO_LINKS: LinkReport = { checked: 0, broken: [], unverified: [] }
 
 const findings = collectFindings(IDENTIFIERS, LINKS)
@@ -71,11 +71,9 @@ describe('history', () => {
     })
   })
 
-  it('carries over every dataset problem while the lookup is off, but not link problems', () => {
+  it('carries over every dataset problem while the lookup is skipped, but not link problems', () => {
     const previous = { version: 1 as const, firstSeen: { 'unavailable:partner:open-access-datasets:items:DUOS-000777': '2026-11-03', 'link:https://fixed.example.org/': '2026-11-01' } }
-    const disabled = { ...NONE, lookupDisabled: true }
-
-    expect(nextHistory([], previous, '2026-11-09', uncheckedPrefixes(disabled)).firstSeen).toEqual({ 'unavailable:partner:open-access-datasets:items:DUOS-000777': '2026-11-03' })
+    expect(nextHistory([], previous, '2026-11-09', uncheckedPrefixes({ ...NONE, lookupSkipped: true })).firstSeen).toEqual({ 'unavailable:partner:open-access-datasets:items:DUOS-000777': '2026-11-03' })
   })
 
   it('keeps a link\'s date when it flips between broken and could not verify', () => {
@@ -101,7 +99,7 @@ describe('history', () => {
 
 describe('renderSummary', () => {
   const history = nextHistory(findings, { version: 1, firstSeen: { 'empty-shelf:partner:latest-data-releases': '2026-11-02' } }, '2026-11-09')
-  const input = { findings, history, today: '2026-11-09', lookupDisabled: false, lookupUnreachable: false, lookupOrigin: 'https://consent.example.org', checkedShowcases: ['partner'], checkedLinks: 3, digest: false }
+  const input = { findings, history, today: '2026-11-09', lookupUnreachable: false, lookupOrigin: 'https://consent.example.org', checkedShowcases: ['partner'], checkedLinks: 3, digest: false }
 
   it('splits new problems from those still open, and escapes table cells', () => {
     const summary = renderSummary(input)
@@ -148,17 +146,29 @@ describe('renderSummary', () => {
     expect(summary).toContain('| 0 day(s), since 2026-11-09 |')
   })
 
-  it('says when the lookup is turned off, and passes with nothing else open', () => {
-    const summary = renderSummary({ ...input, findings: [], lookupDisabled: true, checkedLinks: 0 })
+  it('says when the run had no lookup token, and passes with nothing else open', () => {
+    const summary = renderSummary({ ...input, findings: [], lookupSkipped: 'no-token', checkedLinks: 0 })
 
     expect(summary).toContain('**Passing.**')
-    expect(summary).toContain('The lookup at https://consent.example.org answered 405: it is turned off')
+    expect(summary).toContain('No lookup token, so dataset identifiers and shelves were not checked. Set `SHOWCASE_HEALTH_TOKEN`')
     expect(summary).toContain('No problems found.')
     expect(summary).not.toContain('Open each link')
     expect(summary).not.toContain('stopped answering')
   })
 
-  it('says when the lookup stopped answering', () => {
-    expect(renderSummary({ ...input, lookupUnreachable: true })).toContain('The lookup at https://consent.example.org stopped answering')
+  it('says when the token was not sent to a Consent other than production', () => {
+    expect(renderSummary({ ...input, lookupSkipped: 'not-production' })).toContain('not checked at https://consent.example.org')
+  })
+
+  it('fails a run that should have had a token and got none', () => {
+    const summary = renderSummary({ ...input, findings: [TOKEN_FAILED], lookupSkipped: 'token-failed' })
+
+    expect(runFails([TOKEN_FAILED])).toBe(true)
+    expect(summary).toContain('**Failing.**')
+    expect(summary).toContain('Could not get the lookup token')
+  })
+
+  it('says when the lookup stopped answering or refused the token', () => {
+    expect(renderSummary({ ...input, lookupUnreachable: true })).toContain('The lookup at https://consent.example.org stopped answering or refused the token')
   })
 })

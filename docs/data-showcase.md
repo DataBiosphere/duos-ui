@@ -411,23 +411,30 @@ current index. If another showcase PR merges first, update your branch.
 [![Showcase health check](https://github.com/DataBiosphere/duos-ui/actions/workflows/showcase-health.yml/badge.svg?event=schedule)](https://github.com/DataBiosphere/duos-ui/actions/workflows/showcase-health.yml?query=event%3Aschedule)
 
 `.github/workflows/showcase-health.yml` runs `scripts/showcase-health.ts`. It looks up every
-configured identifier and pin in production Consent's public lookup, runs every computed shelf, and
-requests every external link. The page itself never waits for it: it hides unavailable records on
-its own.
+configured identifier and pin in production Consent's authenticated lookup, runs every computed
+shelf, and requests every external link. The page itself never waits for it: it hides unavailable
+records on its own.
+
+The lookup runs as a DUOS user with only the Researcher role, whose Google service account is named
+in the `SHOWCASE_HEALTH_SERVICE_ACCOUNT` repository variable. Only scheduled and manual runs on
+`develop` against production Consent get its token. Every other run checks links only and says so;
+a scheduled run also warns when the variable is not set or `SHOWCASE_HEALTH_LOOKUP_URL` is not
+production.
 
 | When | Checks | Fails when |
 | ---- | ------ | ---------- |
 | Daily, and on demand from the Actions tab | Every registered showcase, `hidden` ones included | Any failing problem is open, every day it stays open |
-| A PR that changes a showcase, its images, the check, or the dependencies (`package.json`, `pnpm-lock.yaml`) | Only the showcases the PR changes; all of them when it changes a shared file or the dependencies | Any failing problem in those showcases |
+| A PR that changes a showcase, its images, the check, or the dependencies (`package.json`, `pnpm-lock.yaml`) | The links of the showcases the PR changes; all of them when it changes a shared file or the dependencies. No identifiers: a PR runs its own code, so it gets no token | Any broken link in those showcases |
 
 | Problem | Fails the run |
 | ------- | ------------- |
 | Unavailable identifier or pin | Yes |
 | Broken link: 404, 410, or no answer, 5xx, 408 or timeout after retries | Yes |
-| Lookup failed after retries. The check then skips the remaining dataset checks, and says so | Yes |
+| Lookup failed after retries, or Consent refused the token (401 or 403). The check then skips the remaining dataset checks, and says so | Yes |
+| A run on `develop` could not get the lookup token | Yes |
 | Empty computed shelf | No |
 | Link that could not be verified: any other 4xx, such as 401, 403, 429 or 451, or a redirect to anything but a public `https://` address, which the check does not request. Sites answer automated requests this way, so open these in a browser | No |
-| Lookup turned off (Consent's own 405); the remaining dataset checks are skipped. A 405 from anything else is a failed lookup | No |
+| No lookup token, or a lookup URL other than production; the dataset checks are skipped | No |
 
 Links in a disabled section and in an expired item (an announcement past its `endDate`) are not
 checked. An item that hasn't started yet is, so a PR finds a bad link before it goes live.
@@ -445,10 +452,10 @@ account, then fix the config or tell the program owner. The engineering team rea
 passes problems on to program owners. A failed scheduled run emails only the person who last edited
 the workflow's cron line; everyone else watches the badge above.
 
-To run it locally, against production by default:
+To run it locally, against production by default, as your own DUOS user:
 
 ```sh
-pnpm exec tsx scripts/showcase-health.ts
+SHOWCASE_HEALTH_TOKEN="$(gcloud auth print-access-token)" pnpm exec tsx scripts/showcase-health.ts
 ```
 
 ---
@@ -544,7 +551,7 @@ A showcase PR is ready to merge when both roles approve. The PR template has a s
 - [ ] `pnpm exec vitest run test/showcases` passes
 - [ ] `pnpm run type-check` passes
 - [ ] `pnpm run lint` passes
-- [ ] The showcase health check passes on the PR, or the PR explains each failure
+- [ ] The showcase health check passes on the PR, or the PR explains each failure. The PR run checks links only
 
 ### Preview
 
