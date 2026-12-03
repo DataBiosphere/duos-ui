@@ -418,7 +418,7 @@ its own.
 | When | Checks | Fails when |
 | ---- | ------ | ---------- |
 | Daily, and on demand from the Actions tab | Every registered showcase, `hidden` ones included | Any failing problem is open, every day it stays open |
-| A PR that changes a showcase, its images, or the check | Only the showcases the PR changes; all of them when it changes a shared file | Any failing problem in those showcases |
+| A PR that changes a showcase, its images, the check, or the dependencies (`package.json`, `pnpm-lock.yaml`) | Only the showcases the PR changes; all of them when it changes a shared file or the dependencies | Any failing problem in those showcases |
 
 | Problem | Fails the run |
 | ------- | ------------- |
@@ -426,14 +426,21 @@ its own.
 | Broken link: 404, 410, or no answer, 5xx, 408 or timeout after retries | Yes |
 | Lookup failed after retries. The check then skips the remaining dataset checks, and says so | Yes |
 | Empty computed shelf | No |
-| Link that could not be verified: any other 4xx, such as 401, 403, 429 or 451. Sites answer automated requests this way, so open these in a browser | No |
-| Lookup turned off (Consent answered 405); the dataset checks are skipped | No |
+| Link that could not be verified: any other 4xx, such as 401, 403, 429 or 451, or a redirect to anything but a public `https://` address, which the check does not request. Sites answer automated requests this way, so open these in a browser | No |
+| Lookup turned off (Consent's own 405); the remaining dataset checks are skipped. A 405 from anything else is a failed lookup | No |
+
+Links in a disabled section and in an expired item (an announcement past its `endDate`) are not
+checked. An item that hasn't started yet is, so a PR finds a bad link before it goes live.
 
 Read the report in the run's job summary. Problems first seen that day are listed above those still
-open; Monday's run is the weekly digest and shows how long each problem has been open.
+open; Monday's run is the weekly digest and shows how long each problem has been open. A manual run
+against another Consent reads no history, and a run that can't read the saved history warns and
+shows every problem as new.
 
 The lookup gives a private, removed and nonexistent identifier the same `unavailable` answer, and
-the check can't tell them apart. Look the identifier up in the DUOS catalog with an authorized
+the check can't tell them apart. A dataset that is not eligible for its section gets that answer
+too, and a pin outside its shelf's `scope` is left out of the ranking, which the check reports the
+same way. Look the identifier up in the DUOS catalog with an authorized
 account, then fix the config or tell the program owner. The engineering team reads the reports and
 passes problems on to program owners. A failed scheduled run emails only the person who last edited
 the workflow's cron line; everyone else watches the badge above.

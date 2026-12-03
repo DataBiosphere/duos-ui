@@ -5,7 +5,8 @@
 # - Daily: checks every registered showcase and fails while a failing problem is open. The history
 #   artifact carries each problem's first-seen date to the next run; Monday's run is the digest.
 # - Pull requests that touch showcases: check only the showcases the PR changes, with no history.
-# - Manual: like the daily run, optionally against another Consent and with the digest forced.
+# - Manual: like the daily run, optionally with the digest forced. Against another Consent it reads
+#   no history, because the history's dates are production's.
 #
 # A failed scheduled run emails only the person who last edited the cron line below.
 name: Showcase health check
@@ -30,6 +31,9 @@ on:
       - 'src/types/showcase.ts'
       - 'scripts/showcase-health.ts'
       - '.github/workflows/showcase-health.yml'
+      # A version change can break the check itself; these are in scope.ts's SHARED_FILES too.
+      - 'package.json'
+      - 'pnpm-lock.yaml'
 # A new push supersedes a PR's run; a manual run never cancels the daily one, or the reverse.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -38,7 +42,8 @@ jobs:
   health:
     name: Showcase health check
     runs-on: ubuntu-latest
-    # A link that never answers takes about three minutes of timeouts and retries, four at a time.
+    # A link that never answers takes about three minutes of timeouts and retries. Four hosts are
+    # checked at a time, and one host's links one after another.
     timeout-minutes: 60
     permissions:
       contents: read
@@ -79,16 +84,23 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_REF: ${{ github.base_ref }}
       # The newest history from this workflow's own scheduled runs on develop, never from a PR run,
-      # whose workflow file the PR controls. Without one, every problem counts as new, so a failure
-      # here only warns.
+      # whose workflow file the PR controls. It looks back 35 daily runs, as long as a history is kept. The history holds production's dates, so a manual run
+      # against another Consent reads none. No history yet (the first run) only warns. A history that
+      # exists but can't be read fails this step: the run goes on, and saves no history (below).
       - name: Download the previous history
-        if: github.event_name != 'pull_request'
+        id: history
+        if: github.event_name != 'pull_request' && !inputs.lookup_url
         continue-on-error: true
         run: |
-          run_ids=$(gh api "repos/${REPO}/actions/workflows/showcase-health.yml/runs?event=schedule&branch=develop&status=completed&per_page=10" \
+          set -euo pipefail
+          run_ids=$(gh api "repos/${REPO}/actions/workflows/showcase-health.yml/runs?event=schedule&branch=develop&status=completed&per_page=35" \
             --jq ".workflow_runs[] | select(.head_repository.full_name == \"${REPO}\") | .id")
           for run_id in $run_ids; do
-            if gh run download "$run_id" --repo "$REPO" --name showcase-health-history --dir "${RUNNER_TEMP}/history-in"; then
+            saved=$(gh api "repos/${REPO}/actions/runs/${run_id}/artifacts?name=showcase-health-history" --jq '[.artifacts[] | select(.expired | not)] | length')
+            if [ "$saved" -gt 0 ]; then
+              gh run download "$run_id" --repo "$REPO" --name showcase-health-history --dir "${RUNNER_TEMP}/history-in"
+              # The script reads a file it can't parse as no history at all.
+              jq -e '.version == 1 and (.firstSeen | type == "object")' "${RUNNER_TEMP}/history-in/history.json" > /dev/null
               echo "SHOWCASE_HEALTH_HISTORY_IN=${RUNNER_TEMP}/history-in/history.json" >> "$GITHUB_ENV"
               exit 0
             fi
@@ -97,6 +109,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+      - name: Warn that the history could not be read
+        if: steps.history.outcome == 'failure'
+        run: echo "::warning::Could not read the previous showcase health history. This run shows every problem as new and saves no history, so the next run reads the last one saved."
       - name: Run the health check
         run: pnpm exec tsx scripts/showcase-health.ts
         env:
@@ -105,8 +120,10 @@ jobs:
           SHOWCASE_HEALTH_DIGEST: ${{ github.event_name == 'pull_request' && 'never' || inputs.digest || 'auto' }}
           SHOWCASE_HEALTH_HISTORY_OUT: ${{ github.event_name == 'schedule' && format('{0}/history.json', runner.temp) || '' }}
       # Only scheduled runs keep history, so a manual run against another Consent can't change it.
+      # A run that could not read the previous history would save today's date for every open
+      # problem, so it saves nothing.
       - name: Upload the history
-        if: always() && github.event_name == 'schedule'
+        if: always() && github.event_name == 'schedule' && steps.history.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
         with:
           name: showcase-health-history

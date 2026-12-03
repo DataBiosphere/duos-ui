@@ -46,6 +46,8 @@ describe('selectShowcases', () => {
     ['the showcase types', ['src/types/showcase.ts']],
     ['the check script', ['scripts/showcase-health.ts']],
     ['the check workflow', ['.github/workflows/showcase-health.yml']],
+    ['the dependencies', ['package.json']],
+    ['the lockfile', ['pnpm-lock.yaml']],
     ['a config file for an unregistered key', ['src/showcases/partner-z.ts']],
   ])('checks every showcase when a PR changes %s', (_, files) => {
     expect(selectShowcases(KEYS, { files, registryKeys: [] })).toEqual(KEYS)

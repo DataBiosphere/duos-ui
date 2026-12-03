@@ -8,9 +8,10 @@
  * branch, so flipping another showcase to `live` checks that one too). Retiring a showcase deletes
  * the files of a key now in `retiredKeys` and needs nothing checked. Editing `index.ts` registers a
  * config, so it counts as part of the PR's showcase change. A change to any other file under
- * `src/showcases/` (defaults, schema, this check), to the showcase types, or to the check's script
- * or workflow can affect every showcase, so it checks them all; so does a registry change when the
- * base registry is unknown, and a PR whose only showcase change is `index.ts`.
+ * `src/showcases/` (defaults, schema, this check), to the showcase types, to the check's script or
+ * workflow, or to the dependencies (`package.json`, `pnpm-lock.yaml`) can affect every showcase, so
+ * it checks them all; so does a registry change when the base registry is unknown, and a PR whose
+ * only showcase change is `index.ts`.
  */
 
 // Built from one constant: test/showcases/e2eShowcases.spec.ts reads a quoted path to the index as an import.
@@ -19,7 +20,8 @@ const INDEX_FILE = `${DIR}/index.ts`
 const REGISTRY_FILE = `${DIR}/registry.json`
 const CONFIG_FILE = /^src\/showcases\/([a-z0-9-]+)\.ts$/
 const IMAGE_FILE = /^src\/images\/showcase\/([a-z0-9-]+)\//
-const SHARED_FILES = new Set(['src/types/showcase.ts', 'scripts/showcase-health.ts', '.github/workflows/showcase-health.yml'])
+// The workflow's `paths` lists these too: a file here that is not there never starts a PR run.
+const SHARED_FILES = new Set(['src/types/showcase.ts', 'scripts/showcase-health.ts', '.github/workflows/showcase-health.yml', 'package.json', 'pnpm-lock.yaml'])
 
 interface RegistryLike { entries: ReadonlyArray<{ key: string }>, retiredKeys: readonly string[] }
 
