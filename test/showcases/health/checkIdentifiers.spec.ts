@@ -18,7 +18,7 @@ const ROWS: MockDataset[] = [
   { summary: summary('DUOS-000303', 'open', 'Other DAC'), studyId: 'study-2' },
 ]
 
-const URL_ = 'https://consent.example.org/showcase/datasets'
+const URL_ = 'https://consent.example.org/api/showcase/datasets'
 
 /** The real health lookup over a fetch that answers from the synthetic catalog. Like Consent, it
  * answers 400 to a request outside the contract; the catalog mock alone accepts anything. */
@@ -31,7 +31,7 @@ const catalogLookup = (rows = ROWS) => {
     return new Response(JSON.stringify(await catalog(request as never)), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   const sleep = vi.fn().mockResolvedValue(undefined)
-  return { fetchMock, lookup: createHealthLookup({ url: URL_, fetch: fetchMock, retry: { attempts: 2, baseDelayMs: 1, maxDelayMs: 1, sleep } }) }
+  return { fetchMock, lookup: createHealthLookup({ url: URL_, token: 'test-token', fetch: fetchMock, retry: { attempts: 2, baseDelayMs: 1, maxDelayMs: 1, sleep } }) }
 }
 
 const sentRequests = (fetchMock: ReturnType<typeof vi.fn>) =>
@@ -54,7 +54,7 @@ describe('checkIdentifiers', () => {
     ])
     const [privateOne, missingOne] = report.unavailable
     expect({ ...privateOne, identifier: undefined }).toEqual({ ...missingOne, identifier: undefined })
-    expect(report).toMatchObject({ emptyShelves: [], lookupFailures: [], lookupDisabled: false, lookupUnreachable: false })
+    expect(report).toMatchObject({ emptyShelves: [], lookupFailures: [], lookupSkipped: false, lookupUnreachable: false })
   })
 
   it('reports a pin the ranking drops, from one ranking request at the maximum limit', async () => {
@@ -160,33 +160,15 @@ describe('checkIdentifiers', () => {
     expect(report.unavailable).toEqual([{ showcase: 'partner', status: 'live', section: 'open-access-datasets', field: 'items', identifier: 'DUOS-000301' }])
   })
 
-  it('stops at the first 405 and reports only that the lookup is disabled', async () => {
-    const answers = vi.fn(async () => ({ kind: 'disabled' })) as unknown as HealthLookup
-
-    const report = await checkIdentifiers([showcase('one', editorial(['DUOS-000301'])), showcase('two', editorial(['DUOS-000302']))], answers)
-
-    expect(report).toEqual({ unavailable: [], emptyShelves: [], lookupFailures: [], lookupDisabled: true, lookupUnreachable: false })
-    expect(answers).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps what it found before a 405 in the middle of a run', async () => {
-    const answers = vi.fn(async (request: LookupRequestInput) => request.mode === 'identifiers'
-      ? { kind: 'ok', data: { datasets: [{ identifier: 'DUOS-000999', status: 'unavailable' }] } }
-      : { kind: 'disabled' }) as unknown as HealthLookup
-    const sections: ShowcasePartialInput['sections'] = { 'latest-data-releases': { enabled: true, ranking: 'newest' } }
-
-    const report = await checkIdentifiers([showcase('one', editorial(['DUOS-000999'])), showcase('two', sections), showcase('three', sections)], answers)
-
-    expect(report.lookupDisabled).toBe(true)
-    expect(report.unavailable.map(finding => finding.identifier)).toEqual(['DUOS-000999'])
-    expect(report.lookupFailures).toEqual([])
-    expect(answers).toHaveBeenCalledTimes(2)
+  it('skips every lookup without a token', async () => {
+    expect(await checkIdentifiers([showcase('one', editorial(['DUOS-000301']))], undefined))
+      .toEqual({ unavailable: [], emptyShelves: [], lookupFailures: [], lookupSkipped: true, lookupUnreachable: false })
   })
 
   it('reports nothing when no showcase is registered', async () => {
     const { fetchMock, lookup } = catalogLookup()
 
-    expect(await checkIdentifiers([], lookup)).toEqual({ unavailable: [], emptyShelves: [], lookupFailures: [], lookupDisabled: false, lookupUnreachable: false })
+    expect(await checkIdentifiers([], lookup)).toEqual({ unavailable: [], emptyShelves: [], lookupFailures: [], lookupSkipped: false, lookupUnreachable: false })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

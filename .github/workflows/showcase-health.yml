@@ -1,12 +1,14 @@
 # The showcase health check (DT-4359, S4.3). It looks up every configured dataset identifier and pin
-# in the public showcase lookup of production Consent and requests every external link, then writes
-# a report to the job summary. See "Health check" in docs/data-showcase.md.
+# in production Consent's authenticated showcase lookup and requests every external link, then
+# writes a report to the job summary. See "Health check" in docs/data-showcase.md.
 #
 # - Daily: checks every registered showcase and fails while a failing problem is open. The history
 #   artifact carries each problem's first-seen date to the next run; Monday's run is the digest.
-# - Pull requests that touch showcases: check only the showcases the PR changes, with no history.
-# - Manual: like the daily run, optionally with the digest forced. Against another Consent it reads
-#   no history, because the history's dates are production's.
+# - Pull requests that touch showcases: check only the links of the showcases the PR changes, with
+#   no history and no lookup token, since a PR runs its own code.
+# - Manual: like the daily run, with the digest forced if asked. Given another Consent, it checks
+#   links only, since the script sends the token only to production, and reads no history, because
+#   the history's dates are production's.
 #
 # A failed scheduled run emails only the person who last edited the cron line below.
 name: Showcase health check
@@ -50,6 +52,8 @@ jobs:
       # Reads the PR's changed files and the previous run's history artifact.
       pull-requests: read
       actions: read
+      # The lookup token, through Workload Identity Federation; see the step that uses it.
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,10 +116,39 @@ jobs:
       - name: Warn that the history could not be read
         if: steps.history.outcome == 'failure'
         run: echo "::warning::Could not read the previous showcase health history. This run shows every problem as new and saves no history, so the next run reads the last one saved."
+      # The script's own URL rule, so a token is fetched only for a run that can send it.
+      - id: target
+        name: Check the lookup target
+        run: |
+          production=$(pnpm exec tsx -e 'import { DEFAULT_LOOKUP_ORIGIN, lookupUrl } from "./src/showcases/health/lookup.ts"; let production = false; try { production = new URL(lookupUrl(process.env.LOOKUP_URL)).origin === DEFAULT_LOOKUP_ORIGIN } catch {} console.log(production)')
+          echo "production=${production}" >> "$GITHUB_OUTPUT"
+        env:
+          LOOKUP_URL: ${{ inputs.lookup_url || vars.SHOWCASE_HEALTH_LOOKUP_URL }}
+      # A Researcher-only DUOS user; its WIF binding must admit only this workflow on develop.
+      - id: auth
+        name: Get the lookup token
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && vars.SHOWCASE_HEALTH_SERVICE_ACCOUNT != '' && steps.target.outputs.production == 'true'
+        # A failed run then still checks links, and its report says the token is missing.
+        continue-on-error: true
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          token_format: access_token
+          workload_identity_provider: projects/1038484894585/locations/global/workloadIdentityPools/github-wi-pool/providers/github-wi-provider
+          service_account: ${{ vars.SHOWCASE_HEALTH_SERVICE_ACCOUNT }}
+          access_token_scopes: openid, https://www.googleapis.com/auth/userinfo.email, https://www.googleapis.com/auth/userinfo.profile
+          create_credentials_file: false
+      - name: Warn that dataset identifiers go unchecked
+        if: github.event_name == 'schedule' && vars.SHOWCASE_HEALTH_SERVICE_ACCOUNT == ''
+        run: echo "::warning::SHOWCASE_HEALTH_SERVICE_ACCOUNT is not set, so this run checks links only."
+      - name: Warn that the lookup is not production
+        if: github.event_name == 'schedule' && steps.target.outputs.production != 'true'
+        run: echo "::warning::SHOWCASE_HEALTH_LOOKUP_URL is not production Consent, so this run checks links only."
       - name: Run the health check
         run: pnpm exec tsx scripts/showcase-health.ts
         env:
           SHOWCASE_HEALTH_LOOKUP_URL: ${{ inputs.lookup_url || vars.SHOWCASE_HEALTH_LOOKUP_URL }}
+          SHOWCASE_HEALTH_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SHOWCASE_HEALTH_TOKEN_EXPECTED: ${{ steps.auth.outcome != 'skipped' }}
           # PR runs have no history, so a Monday digest would show every problem as open for 0 days.
           SHOWCASE_HEALTH_DIGEST: ${{ github.event_name == 'pull_request' && 'never' || inputs.digest || 'auto' }}
           SHOWCASE_HEALTH_HISTORY_OUT: ${{ github.event_name == 'schedule' && format('{0}/history.json', runner.temp) || '' }}

@@ -6,6 +6,9 @@
  *
  * Settings, all optional, from the environment:
  * - SHOWCASE_HEALTH_LOOKUP_URL: the Consent origin to look identifiers up in; production by default.
+ * - SHOWCASE_HEALTH_TOKEN: a Google access token for a DUOS user, sent only to production Consent.
+ *   Without it the identifier checks are skipped. Locally, `gcloud auth print-access-token`.
+ * - SHOWCASE_HEALTH_TOKEN_EXPECTED: `true` when the run should have a token; a missing one then fails it.
  * - SHOWCASE_HEALTH_CHANGED_FILES: a file listing a PR's changed paths, one per line. Set, only the
  *   showcases they change are checked (src/showcases/health/scope.ts); unset, every registered one is.
  * - SHOWCASE_HEALTH_BASE_REGISTRY: the PR base branch's `registry.json`, to tell which entries changed.
@@ -20,8 +23,8 @@ import registry from 'src/showcases/registry.json'
 import { resolveShowcase } from 'src/showcases/defaults'
 import { checkIdentifiers, type CheckedShowcase } from 'src/showcases/health/checkIdentifiers'
 import { checkLinks } from 'src/showcases/health/checkLinks'
-import { createHealthLookup, lookupUrl } from 'src/showcases/health/lookup'
-import { collectFindings, nextHistory, parseHistory, renderSummary, runFails, uncheckedPrefixes } from 'src/showcases/health/report'
+import { createHealthLookup, lookupToken, lookupUrl } from 'src/showcases/health/lookup'
+import { collectFindings, nextHistory, TOKEN_FAILED, parseHistory, renderSummary, runFails, uncheckedPrefixes } from 'src/showcases/health/report'
 import { changedRegistryKeys, selectShowcases } from 'src/showcases/health/scope'
 import { ShowcaseConfigSchema } from 'src/showcases/schema'
 
@@ -52,10 +55,12 @@ async function main(): Promise<number> {
     .map(entry => ({ entry, config: ShowcaseConfigSchema.parse(resolveShowcase(showcaseConfigs[entry.key])) }))
 
   const url = lookupUrl(env('SHOWCASE_HEALTH_LOOKUP_URL'))
-  const lookup = createHealthLookup({ url })
+  const access = lookupToken(url, env('SHOWCASE_HEALTH_TOKEN'), env('SHOWCASE_HEALTH_TOKEN_EXPECTED') === 'true')
+  const lookup = 'token' in access ? createHealthLookup({ url, token: access.token }) : undefined
   const [identifiers, links] = await Promise.all([checkIdentifiers(showcases, lookup), checkLinks(showcases)])
 
-  const findings = collectFindings(identifiers, links)
+  const skipped = 'skipped' in access ? access.skipped : undefined
+  const findings = [...(skipped === 'token-failed' ? [TOKEN_FAILED] : []), ...collectFindings(identifiers, links)]
   const history = nextHistory(findings, parseHistory(readIfPresent(env('SHOWCASE_HEALTH_HISTORY_IN'))), today, uncheckedPrefixes(identifiers))
   const historyOut = env('SHOWCASE_HEALTH_HISTORY_OUT')
   if (historyOut) writeFileSync(historyOut, `${JSON.stringify(history, null, 2)}\n`)
@@ -64,7 +69,7 @@ async function main(): Promise<number> {
     findings,
     history,
     today,
-    lookupDisabled: identifiers.lookupDisabled,
+    lookupSkipped: skipped,
     lookupUnreachable: identifiers.lookupUnreachable,
     lookupOrigin: new URL(url).origin,
     checkedShowcases: showcases.map(({ entry }) => entry.key),

@@ -1,16 +1,14 @@
 /**
- * The health check's catalog lookup (DT-4359, S4.3). It posts the page's anonymous lookup to an
- * explicit URL, production Consent by default, rather than reading the browser config the page
- * uses (`src/libs/ajax/ShowcaseCatalog`). Responses are parsed with the same contract schemas.
+ * The health check's catalog lookup (DT-4359, S4.3). It posts to the authenticated lookup at an
+ * explicit URL, production Consent by default, as a Researcher-only DUOS user, rather than reading
+ * the browser config the page uses (`src/libs/ajax/ShowcaseCatalog`). Responses are parsed with
+ * the same contract schemas.
  *
- * Every answer is one of three kinds:
+ * Every answer is one of two kinds:
  * - `ok`: the parsed response.
- * - `disabled`: Consent answered 405 because the public lookup is turned off
- *   (`showcase.publicLookupEnabled`). That is a known state, so the check skips identifiers instead
- *   of failing, and does not retry. Only Consent's own 405 counts (`isLookupOff`).
- * - `failed`: a network error, a timeout, a 408, 429 or 5xx that outlasted the retries, which marks
- *   the lookup `unreachable`, or an answer that no retry changes (another 4xx, a 405 from something
- *   other than Consent, a redirect, or a body outside the contract).
+ * - `failed`: a network error, a timeout, a 408, 429 or 5xx that outlasted the retries, or a 401 or
+ *   403, each of which marks the lookup `unreachable`; or an answer that no retry changes (another
+ *   4xx, a redirect, or a body outside the contract).
  */
 import {
   AllResponseSchema,
@@ -30,7 +28,7 @@ import { type AttemptResult, DEFAULT_RETRY, type RetryOptions, retryAfterMs, wit
 /** Production Consent: showcase configs list production identifiers. */
 export const DEFAULT_LOOKUP_ORIGIN = 'https://consent.dsde-prod.broadinstitute.org'
 
-const LOOKUP_PATH = '/showcase/datasets'
+const LOOKUP_PATH = '/api/showcase/datasets'
 
 /** No single request waits longer than this. */
 export const REQUEST_TIMEOUT_MS = 30_000
@@ -51,9 +49,20 @@ const RESPONSE_SCHEMAS = {
   stats: StatsResponseSchema,
 } as const
 
+export type LookupSkipReason = 'no-token' | 'not-production' | 'token-failed'
+
+/**
+ * The token to look identifiers up with, or why the run skips them. The token goes only to
+ * production Consent. `tokenExpected` marks a run that should have one, whose missing token fails it.
+ */
+export function lookupToken(url: string, token: string | undefined, tokenExpected: boolean): { token: string } | { skipped: LookupSkipReason } {
+  if (new URL(url).origin !== DEFAULT_LOOKUP_ORIGIN) return { skipped: 'not-production' }
+  if (token === undefined) return { skipped: tokenExpected ? 'token-failed' : 'no-token' }
+  return { token }
+}
+
 export type HealthLookupResult<T> =
   | { kind: 'ok', data: T }
-  | { kind: 'disabled' }
   | { kind: 'failed', reason: string, unreachable: boolean }
 
 /**
@@ -75,25 +84,11 @@ export function lookupUrl(configured: string | undefined): string {
   return `${parsed.origin}${LOOKUP_PATH}`
 }
 
-/**
- * True for the 405 Consent gives when the lookup is off: its GET-only Swagger route answers the
- * POST, so `Allow` has no POST and the body is Consent's error shape, `{ code: 405, message }`.
- * A 405 from a proxy or from another service at a wrong origin has another shape, and is a failure.
- */
-function isLookupOff(res: Response, text: string): boolean {
-  const allowsPost = (res.headers.get('allow') ?? '').split(',').some(method => method.trim().toUpperCase() === 'POST')
-  try {
-    const body = JSON.parse(text) as { code?: unknown, message?: unknown } | null
-    return !allowsPost && body?.code === 405 && typeof body.message === 'string'
-  }
-  catch {
-    return false
-  }
-}
-
 export interface HealthLookupOptions {
-  /** The full lookup URL, from `lookupUrl`. */
+  /** The full lookup URL, from `lookupUrl`. It must be https, since every request carries `token`. */
   url: string
+  /** A Google access token for the DUOS user the check runs as. */
+  token: string
   fetch?: typeof fetch
   retry?: RetryOptions
   timeoutMs?: number
@@ -103,16 +98,17 @@ export type HealthLookup = <M extends LookupMode>(request: Extract<LookupRequest
 
 /** A lookup function bound to one URL. */
 export function createHealthLookup(options: HealthLookupOptions): HealthLookup {
-  const { url, fetch: fetchImpl = fetch, retry = DEFAULT_RETRY, timeoutMs = REQUEST_TIMEOUT_MS } = options
+  const { url, token, fetch: fetchImpl = fetch, retry = DEFAULT_RETRY, timeoutMs = REQUEST_TIMEOUT_MS } = options
+  if (new URL(url).protocol !== 'https:') throw new Error(`The showcase lookup URL "${url}" is not https, so the check won't send it a token`)
 
   const attempt = async (request: LookupRequestInput): Promise<AttemptResult<HealthLookupResult<unknown>>> => {
     let res: Response
     try {
       res = await fetchImpl(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': `Bearer ${token}`, 'X-App-ID': 'DUOS' },
         body: JSON.stringify(request),
-        // A followed 301 or 302 turns the POST into a GET, whose 405 would read as "disabled".
+        // A redirect could carry the token elsewhere, and a followed 301 or 302 turns the POST into a GET.
         redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs),
       })
@@ -121,22 +117,10 @@ export function createHealthLookup(options: HealthLookupOptions): HealthLookup {
       return { retry: `could not reach the lookup (${error instanceof Error ? error.message : String(error)})` }
     }
 
-    if (res.status === 405) {
-      // A body cut off while it is read is transient, as it is for a 200 below.
-      let text: string
-      try {
-        text = await res.text()
-      }
-      catch (error) {
-        return { retry: `the lookup response was cut off (${error instanceof Error ? error.message : String(error)})` }
-      }
-      return isLookupOff(res, text)
-        ? { done: { kind: 'disabled' } }
-        : { done: { kind: 'failed', reason: 'the lookup answered 405, but not as Consent does when its lookup is turned off', unreachable: false } }
-    }
     // Node keeps a connection busy until its body is read or cancelled.
     if (!res.ok) await res.body?.cancel().catch(() => undefined)
     if (res.status >= 300 && res.status < 400) return { done: { kind: 'failed', reason: `the lookup redirected with ${res.status}`, unreachable: false } }
+    if (res.status === 401 || res.status === 403) return { done: { kind: 'failed', reason: `Consent refused the token with ${res.status}`, unreachable: true } }
     // 408 is a server timing the request out, so it is retried like a 5xx. Any of them may say how long to wait.
     if (res.status === 429 || res.status >= 500 || res.status === 408) {
       return { retry: `the lookup answered ${res.status}`, retryAfterMs: retryAfterMs(res.headers.get('retry-after')) }
