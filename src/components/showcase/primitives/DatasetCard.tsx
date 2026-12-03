@@ -5,8 +5,7 @@
  *
  * The primary action depends on access management:
  * - controlled: "Request access" opens the DUOS dataset page, where "Apply for Access" starts the
- *   current request path. It is a handoff, so `ShowcaseLink` labels it for a visitor who is not
- *   signed in and shows it as text in a production-data preview (S3.2).
+ *   current request path. It is a handoff, so `ShowcaseLink` shows it as text in a preview (S3.2).
  * - open or external: a link out to the data provider. `accessUrl` is the dataset's own `url`
  *   registration field ("URL of data"), which Consent sends only for open and external datasets.
  *   The "Provider site" field then shows the host as text, so the card has one provider link,

@@ -29,7 +29,7 @@ const ROWS: MockDataset[] = [
 const page = (sections: ShowcasePartialInput['sections']) => resolveShowcase({ sections })
 
 const render = (config: ReturnType<typeof page>, implemented = DATASET_KEYS) =>
-  renderHook(props => useShowcaseLookups(props.config, implemented), { initialProps: { config } })
+  renderHook(props => useShowcaseLookups(props.config, implemented, true), { initialProps: { config } })
 
 beforeEach(() => {
   lookup.mockReset()
@@ -86,6 +86,24 @@ describe('useShowcaseLookups', () => {
     expect(result.current).toEqual({ datasets: {} })
   })
 
+  it('has no default for enabled, so a caller must choose', () => {
+    // @ts-expect-error enabled is required (DT-4565): a missing switch must fail closed.
+    const args: Parameters<typeof useShowcaseLookups> = [page({}), DATASET_KEYS]
+    expect(args).toHaveLength(2)
+  })
+
+  it('makes no request, and exposes no shelf or hero state, while lookups are off', () => {
+    const config = page({
+      'latest-data-releases': { enabled: true, ranking: 'newest' },
+      'open-access-datasets': { enabled: true, items: ['DUOS-000201'] },
+      'hero': { enabled: true, intro: '', stats: ['studies', 'datasets'], announcements: [], onboarding: [], primaryCtas: [] },
+    })
+    const { result } = renderHook(() => useShowcaseLookups(config, ['hero', ...DATASET_KEYS], false))
+
+    expect(lookup).not.toHaveBeenCalled()
+    expect(result.current).toEqual({ datasets: {} })
+  })
+
   it('exposes a failure and re-issues only that request on retry', async () => {
     const real = createShowcaseCatalogMock(ROWS)
     lookup.mockImplementation(request => request.mode === 'stats'
@@ -115,6 +133,55 @@ describe('useShowcaseLookups', () => {
     await waitFor(() => expect(result.current.datasets['latest-data-releases']?.status).toBe('error'))
     const state = result.current.datasets['latest-data-releases']
     expect(state?.status === 'error' && state.error).toMatchObject({ reason: 'http', status: 429, retryAfterSeconds: 30 })
+  })
+
+  // DT-4565: a signed-in user without a role the lookup allows (such as a signing official) gets 403.
+  // That is an answer, not a failure, so the shelves have nothing to show and offer no retry.
+  it('treats a role refusal as no datasets for every shelf, and leaves the hero counts out', async () => {
+    lookup.mockRejectedValue(new ShowcaseLookupError('forbidden', 'Forbidden', { status: 403 }))
+    const { result } = render(page({
+      'latest-data-releases': { enabled: true, ranking: 'newest' },
+      'open-access-datasets': { enabled: true, items: ['DUOS-000201'] },
+      'hero': { enabled: true, intro: '', stats: ['studies'], announcements: [], onboarding: [], primaryCtas: [] },
+    }), ['hero', ...DATASET_KEYS])
+
+    await waitFor(() => expect(result.current.hero?.status).toBe('error'))
+    expect(result.current.datasets['latest-data-releases']).toMatchObject({ status: 'ready', data: [] })
+    expect(result.current.datasets['open-access-datasets']).toMatchObject({ status: 'ready', data: [] })
+    expect(result.current.hero).toMatchObject({ error: { status: 403 } })
+  })
+
+  it('settles each shelf on its own answer: a refusal, a 403 that is not a refusal, and a 429', async () => {
+    const answers: Record<string, ShowcaseLookupError> = {
+      'latest-data-releases': new ShowcaseLookupError('forbidden', 'User not authorized.', { status: 403 }),
+      'open-access-datasets': new ShowcaseLookupError('http', 'csrf_validation_failed', { status: 403 }),
+    }
+    lookup.mockImplementation(request => Promise.reject(
+      'section' in request ? answers[request.section] : new ShowcaseLookupError('http', 'Too many requests', { status: 429, retryAfterSeconds: 30 }),
+    ))
+    const { result } = render(page({
+      'latest-data-releases': { enabled: true, ranking: 'newest' },
+      'open-access-datasets': { enabled: true, items: ['DUOS-000201'] },
+      'hero': { enabled: true, intro: '', stats: ['studies'], announcements: [], onboarding: [], primaryCtas: [] },
+    }), ['hero', ...DATASET_KEYS])
+
+    await waitFor(() => expect(result.current.datasets['open-access-datasets']?.status).toBe('error'))
+    await waitFor(() => expect(result.current.hero?.status).toBe('error'))
+    expect(result.current.datasets['latest-data-releases']).toMatchObject({ status: 'ready', data: [] })
+    expect(result.current.datasets['open-access-datasets']).toMatchObject({ error: { reason: 'http', status: 403 } })
+    expect(result.current.hero).toMatchObject({ error: { reason: 'http', status: 429 } })
+  })
+
+  it('keeps a 403 that is not a role refusal as an error that a retry can clear', async () => {
+    lookup.mockRejectedValueOnce(new ShowcaseLookupError('http', 'csrf_validation_failed', { status: 403 }))
+    const { result } = render(page({ 'latest-data-releases': { enabled: true, ranking: 'newest' } }))
+
+    await waitFor(() => expect(result.current.datasets['latest-data-releases']?.status).toBe('error'))
+    expect(result.current.datasets['latest-data-releases']).toMatchObject({ error: { reason: 'http', status: 403 } })
+
+    act(() => result.current.datasets['latest-data-releases']?.retry())
+    await waitFor(() => expect(result.current.datasets['latest-data-releases']?.status).toBe('ready'))
+    expect(lookup).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the same lookups and retry functions across renders until a state changes', async () => {
@@ -160,7 +227,7 @@ describe('useShowcaseLookups', () => {
   it('never shows an earlier result for a changed or revisited plan', async () => {
     const seen: (string | undefined)[] = []
     const { result, rerender } = renderHook((props) => {
-      const lookups = useShowcaseLookups(props.config, DATASET_KEYS)
+      const lookups = useShowcaseLookups(props.config, DATASET_KEYS, true)
       const state = lookups.datasets['latest-data-releases']
       seen.push(state?.status === 'ready' ? `ready:${state.data.length}` : state?.status)
       return lookups

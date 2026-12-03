@@ -89,7 +89,6 @@ describe('WorkspaceList component', () => {
     await user.type(container.querySelector('#platform')!, 'Added Platform')
     await user.type(container.querySelector('#url')!, 'https://added.com')
     await user.type(container.querySelector('#description')!, 'Added Description')
-    await user.type(container.querySelector('#access')!, 'open')
     await user.click(container.querySelector('.collaborator-form-add-save-button')!)
     expect(state).toHaveLength(1)
     expect(state[0].name).toBe('Added Workspace')

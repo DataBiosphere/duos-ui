@@ -4,7 +4,8 @@ import { Link, Box, Tooltip } from '@mui/material'
 import { Link as RouterLink } from 'react-router'
 import { WorkspaceAsset } from 'src/types/library'
 import { validateHttpUrl } from 'src/utils/UrlUtils'
-import { chipListColumn, truncatedTextColumn } from 'src/components/data_library/columns/sharedColumns'
+import { accessManagementColumn, chipListColumn, truncatedTextColumn } from 'src/components/data_library/columns/sharedColumns'
+import { dataUseGridColumn } from 'src/components/dataUseGridColumn'
 
 /**
  * Column definitions for the Workspaces view
@@ -47,6 +48,11 @@ export const makeWorkspaceColumns = (): GridColDef<WorkspaceAsset>[] => [
     field: 'duosIdentifier',
     headerName: 'Identifier',
     width: 150,
+  },
+  accessManagementColumn<WorkspaceAsset>(),
+  {
+    ...dataUseGridColumn<WorkspaceAsset>(),
+    width: 230,
   },
   truncatedTextColumn<WorkspaceAsset>('platform', 'Platform', 150),
   {
@@ -94,6 +100,5 @@ export const makeWorkspaceColumns = (): GridColDef<WorkspaceAsset>[] => [
   },
   chipListColumn<WorkspaceAsset>('tools', 'Tools', row => row.tools || [], 150),
   chipListColumn<WorkspaceAsset>('cloud', 'Cloud', row => row.cloud || [], 130),
-  truncatedTextColumn<WorkspaceAsset>('access', 'Access', 120),
   chipListColumn<WorkspaceAsset>('tags', 'Tags', row => row.tags || [], 150),
 ]

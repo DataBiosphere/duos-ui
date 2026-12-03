@@ -11,10 +11,11 @@ auditConfig:
     - GHSA-fc5q-39xc-vjpf
 
 overrides:
-  # @fastify/vite asks for @fastify/static ^10.1.2 and would keep 10.1.11, which
-  # GHSA-7533-p376-8gg5 affects. Remove this once the lockfile resolves
-  # @fastify/vite's @fastify/static to 10.1.12 or later on its own.
-  "@fastify/vite>@fastify/static": 10.1.12
+  # minimatch 11.0.9 and later ask for brace-expansion ^5.0.12, so a lockfile
+  # update can pick 5.0.12, which GHSA-6jwq-xf8q-xcwh affects. That advisory is
+  # only on the brace-expansion repository, so pnpm audit and Dependabot miss it.
+  # Remove this once minimatch asks for brace-expansion 5.0.13 or later.
+  "brace-expansion@>=5.0.0 <5.0.13": 5.1.0
 
 allowBuilds:
   esbuild: false

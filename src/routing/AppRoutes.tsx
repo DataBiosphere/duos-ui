@@ -80,13 +80,13 @@ const AppRoutes = (props: AppRoutesProps) => {
       <Route path="/tos_acceptance" element={<TermsOfServiceAcceptance />} />
       <Route path="/nih_dms_policy" element={<NIHDMSPolicyInfo />} />
       <Route path="/anvil_dms_policy" element={<AnVILDMSPolicyInfo />} />
-      {/* Public showcases need no session (DT-4423); loadShowcase decides what each key shows. */}
-      <Route path="/data" element={<ShowcasePage route="flagship" />} />
-      <Route path="/showcase/:key" element={<ShowcasePage route="key" />} />
       <Route element={<EnvRoute env={envGroups.DEV} />}>
         <Route path="/backgroundsignin" element={<BackgroundSignIn {...props} />} />
       </Route>
       <Route element={<Authenticated />}>
+        {/* Showcases read the catalog as the signed-in user (DT-4565); loadShowcase decides what each key shows. */}
+        <Route path="/data" element={<ShowcasePage route="flagship" />} />
+        <Route path="/showcase/:key" element={<ShowcasePage route="key" />} />
         <Route path="/profile" element={<UserProfile />} />
         <Route path="/datalibrary" element={<DataLibrary />}>
           <Route path=":query" element={<DataLibrary />} />

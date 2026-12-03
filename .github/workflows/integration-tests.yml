@@ -55,7 +55,7 @@ jobs:
       - name: Install dependencies
         run: pnpm ci
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install chromium --with-deps
+        run: pnpm exec playwright install chromium
       - name: Copy Configs
         # showcaseEnabled serves the synthetic showcases that build:e2e compiles in (DT-4424).
         run: jq '.bffEnabled = true | .showcaseEnabled = true' config/dev.json > public/config.json

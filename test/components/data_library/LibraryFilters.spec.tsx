@@ -30,7 +30,6 @@ const availableFilters: AvailableFilters = {
   modelCloud: [],
   modelTags: [],
   workspaceCloud: [],
-  workspaceAccess: [],
   presentationEvent: [],
   presentationFormat: [],
   presentationAccess: [],
@@ -638,7 +637,6 @@ describe('LibraryFilters — model and workspace sections render', () => {
     modelCloud: [{ value: 'AWS', label: 'AWS' }],
     modelTags: [{ value: 'vision', label: 'vision' }],
     workspaceCloud: [{ value: 'GCP', label: 'GCP' }],
-    workspaceAccess: [{ value: 'open', label: 'open' }],
   }
 
   it('renders every Models section with its options', () => {
@@ -665,9 +663,10 @@ describe('LibraryFilters — model and workspace sections render', () => {
         sections={getFilterSectionsForAsset(AssetType.WORKSPACES, withOptions)}
       />,
     )
-    for (const label of ['Tools', 'Platform', 'Cloud (Workspaces)', 'Access (Workspaces)']) {
+    for (const label of ['Tools', 'Platform', 'Cloud (Workspaces)']) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
+    expect(screen.queryByText('Access (Workspaces)')).not.toBeInTheDocument()
   })
 })
 

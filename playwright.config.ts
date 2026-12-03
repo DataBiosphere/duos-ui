@@ -21,8 +21,9 @@ const THROTTLE_SPECS = ['authThrottle.spec.ts']
 const SHORT_SESSION_SPECS = ['sessionExpiry.spec.ts']
 // Specs for legacy mode (bffEnabled off), where the browser calls showcaseApiUrl directly.
 const LEGACY_SPECS = ['legacyMode.spec.ts']
-// Specs that run in both modes: in `chromium` (bffEnabled on) and in `legacy`.
-const BOTH_MODES_SPECS = ['showcase.spec.ts']
+// Specs that run in both modes: in `mock` (bffEnabled on) and in `legacy`. The showcase pages need
+// a session (DT-4565), and the mock provider gives one without the role fixture's dev Consent.
+const BOTH_MODES_SPECS = ['showcase.spec.ts', 'showcaseSignedOut.spec.ts']
 
 // The four BFF servers use the mock provider as their issuer; the legacy server
 // gets no oidcEnv. The role specs never run a callback, so a real B2C issuer
@@ -67,7 +68,7 @@ export default defineConfig({
     {
       // Role fixture specs, against real dev Consent.
       name: 'chromium',
-      testIgnore: [...MOCK_SPECS, ...THROTTLE_SPECS, ...SHORT_SESSION_SPECS, ...LEGACY_SPECS],
+      testIgnore: [...MOCK_SPECS, ...THROTTLE_SPECS, ...SHORT_SESSION_SPECS, ...LEGACY_SPECS, ...BOTH_MODES_SPECS],
       // Up to three sign-in attempts, each as long as 8 seconds, plus the waits between them.
       timeout: 60_000,
       // Not test-results/, which CI uploads to a public repository: a failed test's
@@ -79,7 +80,7 @@ export default defineConfig({
     {
       // OAuth flow and session lifecycle specs, against the mock Consent upstream.
       name: 'mock',
-      testMatch: MOCK_SPECS,
+      testMatch: [...MOCK_SPECS, ...BOTH_MODES_SPECS],
       use: { ...devices['Desktop Chrome'], ...failureEvidence, baseURL: MOCK_BASE_URL },
       retries: process.env.CI ? 1 : 0,
     },
@@ -98,7 +99,8 @@ export default defineConfig({
       retries: process.env.CI ? 1 : 0,
     },
     {
-      // Legacy mode: no BFF routes; the showcase lookup goes to the mock upstream over CORS.
+      // Legacy mode: no BFF routes and no identity provider. The showcase specs start from a stored
+      // legacy session and answer apiUrl in the page (support/showcaseSignIn.ts).
       name: 'legacy',
       testMatch: [...LEGACY_SPECS, ...BOTH_MODES_SPECS],
       use: { ...devices['Desktop Chrome'], ...failureEvidence, baseURL: LEGACY_BASE_URL },

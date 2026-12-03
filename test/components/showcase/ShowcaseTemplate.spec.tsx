@@ -62,10 +62,10 @@ const registry: SectionRegistry = {
   'notebooks': testEntry({ defaultLabels: { title: 'Notebooks' } }),
 }
 
-const LIVE_HANDOFFS = { enabled: true, signedIn: false }
+const LIVE_HANDOFFS = { enabled: true }
 
 const renderTemplate = (config = configWith(sections), testRegistry = registry, handoffs = LIVE_HANDOFFS) =>
-  render(<ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} registry={testRegistry} />)
+  render(<ShowcaseTemplate entry={showcase} config={config} handoffs={handoffs} lookupsEnabled registry={testRegistry} />)
 
 const root = (container: HTMLElement) => container.querySelector('.showcase-template') as HTMLElement
 
@@ -103,7 +103,7 @@ describe('ShowcaseTemplate', () => {
   })
 
   it('says why handoffs are off in a production-data preview, inside main', () => {
-    renderTemplate(configWith(sections), registry, { enabled: false, signedIn: false })
+    renderTemplate(configWith(sections), registry, { enabled: false })
     const notice = screen.getByRole('note')
     expect(notice).toHaveTextContent(PREVIEW_NOTICE)
     expect(notice.closest('main')).not.toBeNull()
@@ -188,10 +188,18 @@ describe('ShowcaseTemplate', () => {
     }
     const config = configWith(sections)
     const testRegistry: SectionRegistry = { ...registry, masthead: testEntry<'masthead'>({ component: RecordingMasthead, navigable: false }) }
-    const ui = () => <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE_HANDOFFS} registry={testRegistry} />
+    const ui = () => <ShowcaseTemplate entry={showcase} config={config} handoffs={LIVE_HANDOFFS} lookupsEnabled registry={testRegistry} />
     const { rerender } = render(ui())
     rerender(ui())
     expect(seen.length).toBeGreaterThan(1)
     expect(new Set(seen).size).toBe(1)
+  })
+})
+
+describe('the lookup switch (DT-4565)', () => {
+  it('has no default, so a caller that leaves it out does not compile instead of making lookups', () => {
+    // @ts-expect-error lookupsEnabled is required: a missing switch must fail closed.
+    const ui = <ShowcaseTemplate entry={showcase} config={configWith({})} handoffs={LIVE_HANDOFFS} />
+    expect(ui.props.lookupsEnabled).toBeUndefined()
   })
 })

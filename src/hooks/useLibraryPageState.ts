@@ -24,7 +24,7 @@ import { getFormattedName } from 'src/components/forms/SelectOptionInterface'
 // Filters whose options are read off the corpus rather than a static enum.
 const CORPUS_DERIVED_OPTION_KEYS: Partial<Record<AssetType, FilterKey[]>> = {
   [AssetType.MODELS]: ['modelFormat', 'modelLicense', 'modelCloud', 'modelTags'],
-  [AssetType.WORKSPACES]: ['workspaceTools', 'workspacePlatform', 'workspaceCloud', 'workspaceAccess'],
+  [AssetType.WORKSPACES]: ['workspaceTools', 'workspacePlatform', 'workspaceCloud'],
   [AssetType.PRESENTATIONS]: ['presentationEvent', 'presentationFormat', 'presentationAccess'],
   [AssetType.PUBLICATIONS]: ['publicationJournal', 'publicationAccess'],
   [AssetType.INTELLECTUAL_PROPERTY]: ['ipType', 'ipStatus'],
@@ -214,7 +214,7 @@ export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab
     }
 
     const modelItems = fullCorpusItems<{ format?: string, license?: string, cloud?: string[], tags?: string[] }>(AssetType.MODELS)
-    const workspaceItems = fullCorpusItems<{ tools?: string[], platform?: string, cloud?: string[], access?: string }>(AssetType.WORKSPACES)
+    const workspaceItems = fullCorpusItems<{ tools?: string[], platform?: string, cloud?: string[] }>(AssetType.WORKSPACES)
     const presentationItems = fullCorpusItems<{ event?: string, format?: string, access?: string }>(AssetType.PRESENTATIONS)
     const publicationItems = fullCorpusItems<{ journal?: string, access?: string }>(AssetType.PUBLICATIONS)
     const intellectualPropertyItems = fullCorpusItems<{ type?: string, status?: string }>(AssetType.INTELLECTUAL_PROPERTY)
@@ -245,7 +245,6 @@ export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab
       workspaceTools: uniqueValues(workspaceItems.flatMap(item => item.tools || [])),
       workspacePlatform: uniqueValues(workspaceItems.map(item => item.platform)),
       workspaceCloud: uniqueValues(workspaceItems.flatMap(item => item.cloud || [])),
-      workspaceAccess: uniqueValues(workspaceItems.map(item => item.access)),
       modelFormat: uniqueValues(modelItems.map(item => item.format)),
       modelLicense: uniqueValues(modelItems.map(item => item.license)),
       modelCloud: uniqueValues(modelItems.flatMap(item => item.cloud || [])),

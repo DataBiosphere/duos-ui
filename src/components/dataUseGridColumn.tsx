@@ -1,15 +1,15 @@
 import React from 'react'
-import { GridColDef } from '@mui/x-data-grid'
+import { GridColDef, GridValidRowModel } from '@mui/x-data-grid'
 import { Box, Chip, Tooltip } from '@mui/material'
 import { DatasetTerm } from 'src/types/model'
-import { dataUseTooltip, orderDataUseCodes } from 'src/utils/DataUseUtils'
+import { dataUseTooltip, HasDataUse, orderDataUseCodes } from 'src/utils/DataUseUtils'
 
 /**
  * The Data Library's Data Use cell, shared so every grid showing data use renders the same
  * chip in the same format. Spread it into a column list and override the width there — sizing
- * is the only part a grid gets to decide.
+ * is the only part a grid gets to decide. Any row that carries a summary in `dataUse` can use it.
  */
-export const DATA_USE_GRID_COLUMN: GridColDef<DatasetTerm> = {
+export const dataUseGridColumn = <T extends GridValidRowModel & HasDataUse>(): GridColDef<T> => ({
   field: 'dataUse',
   headerName: 'Data Use',
   sortable: false,
@@ -52,4 +52,6 @@ export const DATA_USE_GRID_COLUMN: GridColDef<DatasetTerm> = {
       </Box>
     )
   },
-}
+})
+
+export const DATA_USE_GRID_COLUMN: GridColDef<DatasetTerm> = dataUseGridColumn<DatasetTerm>()

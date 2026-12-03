@@ -24,7 +24,6 @@ type ArrayFilterKey =
   | 'modelCloud'
   | 'modelTags'
   | 'workspaceCloud'
-  | 'workspaceAccess'
   | 'presentationEvent'
   | 'presentationFormat'
   | 'presentationAccess'
@@ -55,7 +54,6 @@ const ARRAY_FILTER_KEYS: ArrayFilterKey[] = [
   'modelCloud',
   'modelTags',
   'workspaceCloud',
-  'workspaceAccess',
   'presentationEvent',
   'presentationFormat',
   'presentationAccess',
@@ -111,7 +109,6 @@ const FILTER_CONTROL_BY_KEY: Record<FilterKey, LibraryFilterSectionControl> = {
   modelCloud: 'checkbox',
   modelTags: 'checkbox',
   workspaceCloud: 'checkbox',
-  workspaceAccess: 'checkbox',
   presentationEvent: 'checkbox',
   presentationFormat: 'checkbox',
   presentationAccess: 'checkbox',
@@ -152,7 +149,6 @@ export const EMPTY_FILTERS: FilterState = {
   modelCloud: [],
   modelTags: [],
   workspaceCloud: [],
-  workspaceAccess: [],
   presentationEvent: [],
   presentationFormat: [],
   presentationAccess: [],
@@ -242,7 +238,6 @@ export const isFilterActive = (key: FilterKey, filters: FilterState): boolean =>
     case 'modelCloud':
     case 'modelTags':
     case 'workspaceCloud':
-    case 'workspaceAccess':
     case 'presentationEvent':
     case 'presentationFormat':
     case 'presentationAccess':
@@ -310,7 +305,6 @@ const getFilterOptions = (key: FilterKey, availableFilters: AvailableFilters) =>
     case 'modelCloud':
     case 'modelTags':
     case 'workspaceCloud':
-    case 'workspaceAccess':
     case 'presentationEvent':
     case 'presentationFormat':
     case 'presentationAccess':
@@ -586,13 +580,6 @@ const FILTER_DEFINITIONS: Record<FilterKey, FilterDefinition> = {
     buildClause: filters =>
       filters.workspaceCloud.length > 0
         ? matchAny('study.assets.workspaces.cloud', filters.workspaceCloud)
-        : undefined,
-  },
-  workspaceAccess: {
-    label: 'Access (Workspaces)',
-    buildClause: filters =>
-      filters.workspaceAccess.length > 0
-        ? matchAny('study.assets.workspaces.access', filters.workspaceAccess)
         : undefined,
   },
   presentationEvent: {

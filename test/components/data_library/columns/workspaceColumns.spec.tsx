@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react'
 import { makeMockParams, makeRenderCellHelper } from './columnTestUtils'
 import { makeWorkspaceColumns } from 'src/components/data_library/columns/workspaceColumns'
 import { WorkspaceAsset } from 'src/types/library'
+import { DataUseSummary } from 'src/types/model'
 
 const makeRow = (overrides: Partial<WorkspaceAsset> = {}): WorkspaceAsset => ({
   workspaceId: 1,
@@ -15,7 +16,6 @@ const makeRow = (overrides: Partial<WorkspaceAsset> = {}): WorkspaceAsset => ({
   description: 'A test workspace for genomics analysis',
   tools: ['WDL', 'Jupyter'],
   cloud: ['AWS'],
-  access: 'open',
   tags: [],
   ...overrides,
 })
@@ -138,18 +138,6 @@ describe('makeWorkspaceColumns — Cloud column', () => {
   })
 })
 
-describe('makeWorkspaceColumns — Access column', () => {
-  it('renders the access text', () => {
-    renderCell('access', 'controlled')
-    expect(screen.getByText('controlled')).toBeInTheDocument()
-  })
-
-  it('renders an empty cell when access is absent', () => {
-    const { container } = renderCell('access', '')
-    expect(container.textContent?.trim()).toBe('')
-  })
-})
-
 describe('makeWorkspaceColumns — Tags column', () => {
   it('renders nothing when tags array is empty', () => {
     const col = makeWorkspaceColumns().find(c => c.field === 'tags')!
@@ -179,14 +167,49 @@ describe('makeWorkspaceColumns — Tags column', () => {
   })
 })
 
+const summary: DataUseSummary = {
+  primary: [{ code: 'GRU', description: 'General research use' }],
+}
+
+describe('makeWorkspaceColumns — Access Management column', () => {
+  it('renders the access management pill', () => {
+    renderCell('accessManagement', 'open', { accessManagement: 'open' })
+    expect(screen.getByText('Open Access')).toBeInTheDocument()
+  })
+
+  it('renders an empty cell when access management is absent', () => {
+    const col = makeWorkspaceColumns().find(c => c.field === 'accessManagement')!
+    expect(col.renderCell!(mockParams(undefined, { accessManagement: undefined }))).toBeNull()
+  })
+
+  // DT-4305 retired the free-text access column, so Access Management is the only one.
+  it('is the only access column, with no free-text Access column', () => {
+    const headers = makeWorkspaceColumns().map(c => c.headerName)
+    expect(headers).toContain('Access Management')
+    expect(headers).not.toContain('Access')
+  })
+})
+
+describe('makeWorkspaceColumns — Data Use column', () => {
+  it('renders one chip with the data use codes', () => {
+    renderCell('dataUse', undefined, { dataUse: summary })
+    expect(screen.getByText('GRU')).toBeInTheDocument()
+  })
+
+  it('renders an empty cell when the row has no data use', () => {
+    const col = makeWorkspaceColumns().find(c => c.field === 'dataUse')!
+    expect(col.renderCell!(mockParams(undefined, { dataUse: undefined }))).toBeNull()
+  })
+})
+
 describe('makeWorkspaceColumns — column structure', () => {
-  it('returns 10 column definitions', () => {
-    expect(makeWorkspaceColumns()).toHaveLength(10)
+  it('returns 11 column definitions', () => {
+    expect(makeWorkspaceColumns()).toHaveLength(11)
   })
 
   it('defines expected fields in order', () => {
     const fields = makeWorkspaceColumns().map(c => c.field)
-    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'platform', 'url', 'description', 'tools', 'cloud', 'access', 'tags'])
+    expect(fields).toEqual(['name', 'studyName', 'duosIdentifier', 'accessManagement', 'dataUse', 'platform', 'url', 'description', 'tools', 'cloud', 'tags'])
   })
 
   it('marks url, tools, and tags as non-sortable', () => {

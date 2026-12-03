@@ -2,6 +2,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { ElasticsearchQuery, ElasticsearchResponse, WorkspaceStudyAggregationResponse, QueryClause } from 'src/types/elastic'
 import { FilterState, WorkspaceAsset, PaginationState, SortState } from 'src/types/library'
 import { makeWorkspaceColumns } from 'src/components/data_library/columns/workspaceColumns'
+import { toAssetDataUseFields } from 'src/libs/assetDataUse'
 import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray, withRowIds } from 'src/components/data_library/assets/definition'
 
 const includesIgnoreCase = (source: string | undefined, values: string[]) => {
@@ -33,11 +34,7 @@ const matchesWorkspaceFilters = (workspace: WorkspaceAsset, filters?: FilterStat
     return false
   }
 
-  if (filters.workspaceCloud.length > 0 && !(workspace.cloud || []).some(cloud => includesIgnoreCase(cloud, filters.workspaceCloud))) {
-    return false
-  }
-
-  return includesIgnoreCase(workspace.access, filters.workspaceAccess)
+  return filters.workspaceCloud.length === 0 || (workspace.cloud || []).some(cloud => includesIgnoreCase(cloud, filters.workspaceCloud))
 }
 
 export const workspaceAsset: AssetDefinition = {
@@ -53,7 +50,6 @@ export const workspaceAsset: AssetDefinition = {
     'study.assets.workspaces.tools',
     'study.assets.workspaces.cloud',
     'study.assets.workspaces.tags',
-    'study.assets.workspaces.access',
     'study.assets.workspaces.url',
     'study.assets.workspaces.duosIdentifier',
   ],
@@ -99,8 +95,8 @@ export const workspaceAsset: AssetDefinition = {
           description: workspace.description || '',
           tools: toStringArray(workspace.tools),
           cloud: toStringArray(workspace.cloud),
-          access: (workspace.access || '').trim(),
           tags: toStringArray(workspace.tags),
+          ...toAssetDataUseFields(workspace),
         }
 
         if (matchesWorkspaceFilters(row, filters)) {
