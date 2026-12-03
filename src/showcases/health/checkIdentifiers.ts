@@ -57,7 +57,8 @@ export interface IdentifierReport {
   unavailable: UnavailableIdentifier[]
   emptyShelves: EmptyShelf[]
   lookupFailures: LookupFailure[]
-  /** Consent answered 405: its public lookup is turned off, so nothing could be checked. */
+  /** Consent answered 405: its public lookup is turned off, so the rest were skipped. Findings
+   * made before it stand. */
   lookupDisabled: boolean
   /** A lookup failed after all its retries, so the rest were skipped rather than each waiting out
    * its own retries. Findings made before it stand. */
@@ -140,7 +141,7 @@ export async function checkIdentifiers(showcases: readonly CheckedShowcase[], lo
   catch (error) {
     if (error instanceof LookupUnreachable) return { ...report, lookupUnreachable: true }
     if (!(error instanceof LookupDisabled)) throw error
-    return { unavailable: [], emptyShelves: [], lookupFailures: [], lookupDisabled: true, lookupUnreachable: false }
+    return { ...report, lookupDisabled: true }
   }
   return report
 }

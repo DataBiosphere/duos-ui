@@ -169,6 +169,20 @@ describe('checkIdentifiers', () => {
     expect(answers).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps what it found before a 405 in the middle of a run', async () => {
+    const answers = vi.fn(async (request: LookupRequestInput) => request.mode === 'identifiers'
+      ? { kind: 'ok', data: { datasets: [{ identifier: 'DUOS-000999', status: 'unavailable' }] } }
+      : { kind: 'disabled' }) as unknown as HealthLookup
+    const sections: ShowcasePartialInput['sections'] = { 'latest-data-releases': { enabled: true, ranking: 'newest' } }
+
+    const report = await checkIdentifiers([showcase('one', editorial(['DUOS-000999'])), showcase('two', sections), showcase('three', sections)], answers)
+
+    expect(report.lookupDisabled).toBe(true)
+    expect(report.unavailable.map(finding => finding.identifier)).toEqual(['DUOS-000999'])
+    expect(report.lookupFailures).toEqual([])
+    expect(answers).toHaveBeenCalledTimes(2)
+  })
+
   it('reports nothing when no showcase is registered', async () => {
     const { fetchMock, lookup } = catalogLookup()
 
