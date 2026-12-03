@@ -5,9 +5,9 @@
  */
 
 /** One attempt's outcome: a final answer, or a transient failure worth another try. */
-export type AttemptResult<T>
-  = | { done: T }
-    | { retry: string, retryAfterMs?: number }
+export type AttemptResult<T> =
+  | { done: T }
+  | { retry: string, retryAfterMs?: number }
 
 export interface RetryOptions {
   /** Total attempts, the first included. */

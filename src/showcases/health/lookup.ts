@@ -51,10 +51,10 @@ const RESPONSE_SCHEMAS = {
   stats: StatsResponseSchema,
 } as const
 
-export type HealthLookupResult<T>
-  = | { kind: 'ok', data: T }
-    | { kind: 'disabled' }
-    | { kind: 'failed', reason: string, unreachable: boolean }
+export type HealthLookupResult<T> =
+  | { kind: 'ok', data: T }
+  | { kind: 'disabled' }
+  | { kind: 'failed', reason: string, unreachable: boolean }
 
 /**
  * The lookup URL for an http(s) origin, or the production default when `configured` is empty.
