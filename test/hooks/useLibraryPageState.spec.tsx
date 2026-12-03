@@ -330,6 +330,25 @@ describe('useLibraryPageState — full-corpus filter options', () => {
     expect(result.current.availableFilters.workspacePlatform.map(o => o.value)).toEqual(['AnVIL', 'Terra'])
   })
 
+  it('offers only the access management and data use values the rows hold, worded like the dataset filters', () => {
+    const term = (code: string) => ({ code, description: code })
+    const workspaces = [
+      { workspaceId: 1, accessManagement: 'controlled', dataUseSummary: { primary: [term('HMB')], secondary: [term('NPU')] } },
+      { workspaceId: 2, accessManagement: 'open', dataUseSummary: { primary: [term('GRU'), term('NPOA')], secondary: [term('GS-US'), term('POP')] } },
+      { workspaceId: 3 },
+    ]
+    const withDataUse = structuredClone(bucket)
+    Object.assign(withDataUse.study_details.hits.hits[0]._source.study.assets, { workspaces })
+    mockCorpus(() => ({ aggregations: { ...responseWithBucket.aggregations, studies: { buckets: [withDataUse] } } }))
+    setup(AssetType.WORKSPACES)
+    const { availableFilters } = renderHook(() => useLibraryPageState(libraryConfig)).result.current
+
+    expect(availableFilters.workspaceAccessManagement).toEqual([{ value: 'open', label: 'Open Access' }, { value: 'controlled', label: 'via DUOS' }])
+    expect(availableFilters.workspaceDataUse.map(option => option.label)).toEqual(['General Research Use', 'Health/Medical/Biomedical', 'Population Origins/Ancestry (NPOA)'])
+    expect(availableFilters.workspaceDataUseModifiers.map(option => option.label)).toEqual(['Geographic Restriction (GS-US)', 'Non-profit Use Only (NPU)', 'Population Variation Studies (POP)'])
+    expect(availableFilters.modelDataUse).toEqual([])
+  })
+
   // Otherwise a multi-select checkbox group can never hold more than one value.
   it('keeps every value selectable once one of them is checked', () => {
     setup(AssetType.WORKSPACES, { ...EMPTY_FILTERS, workspacePlatform: ['Terra'] })

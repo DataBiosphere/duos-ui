@@ -2,7 +2,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { ElasticsearchQuery, ElasticsearchResponse, WorkspaceStudyAggregationResponse, QueryClause } from 'src/types/elastic'
 import { FilterState, WorkspaceAsset, PaginationState, SortState } from 'src/types/library'
 import { makeWorkspaceColumns } from 'src/components/data_library/columns/workspaceColumns'
-import { toAssetDataUseFields } from 'src/libs/assetDataUse'
+import { matchesAssetDataUseFilters, toAssetDataUseFields } from 'src/libs/assetDataUse'
 import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray, withRowIds } from 'src/components/data_library/assets/definition'
 
 const includesIgnoreCase = (source: string | undefined, values: string[]) => {
@@ -34,7 +34,15 @@ const matchesWorkspaceFilters = (workspace: WorkspaceAsset, filters?: FilterStat
     return false
   }
 
-  return filters.workspaceCloud.length === 0 || (workspace.cloud || []).some(cloud => includesIgnoreCase(cloud, filters.workspaceCloud))
+  if (filters.workspaceCloud.length > 0 && !(workspace.cloud || []).some(cloud => includesIgnoreCase(cloud, filters.workspaceCloud))) {
+    return false
+  }
+
+  return matchesAssetDataUseFilters(workspace, {
+    accessManagement: filters.workspaceAccessManagement,
+    dataUse: filters.workspaceDataUse,
+    dataUseModifiers: filters.workspaceDataUseModifiers,
+  })
 }
 
 export const workspaceAsset: AssetDefinition = {

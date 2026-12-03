@@ -17,10 +17,10 @@ export const assetFilterRegistry: Record<AssetType, AssetFilterConfig> = {
     ],
   },
   [AssetType.MODELS]: {
-    visibleFilters: ['modelFormat', 'modelLicense', 'modelCloud', 'modelTags'],
+    visibleFilters: ['modelAccessManagement', 'modelDataUse', 'modelDataUseModifiers', 'modelFormat', 'modelLicense', 'modelCloud', 'modelTags'],
   },
   [AssetType.WORKSPACES]: {
-    visibleFilters: ['workspaceTools', 'workspacePlatform', 'workspaceCloud'],
+    visibleFilters: ['workspaceAccessManagement', 'workspaceDataUse', 'workspaceDataUseModifiers', 'workspaceTools', 'workspacePlatform', 'workspaceCloud'],
   },
   [AssetType.CLINICAL_TRIALS]: {
     visibleFilters: [

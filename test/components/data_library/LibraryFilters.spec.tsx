@@ -30,6 +30,12 @@ const availableFilters: AvailableFilters = {
   modelCloud: [],
   modelTags: [],
   workspaceCloud: [],
+  modelAccessManagement: [],
+  modelDataUse: [],
+  modelDataUseModifiers: [],
+  workspaceAccessManagement: [],
+  workspaceDataUse: [],
+  workspaceDataUseModifiers: [],
   presentationEvent: [],
   presentationFormat: [],
   presentationAccess: [],
@@ -636,7 +642,13 @@ describe('LibraryFilters — model and workspace sections render', () => {
     modelLicense: [{ value: 'MIT', label: 'MIT' }],
     modelCloud: [{ value: 'AWS', label: 'AWS' }],
     modelTags: [{ value: 'vision', label: 'vision' }],
+    modelAccessManagement: [{ value: 'open', label: 'Open Access' }],
+    modelDataUse: [{ value: 'HMB', label: 'Health/Medical/Biomedical' }],
+    modelDataUseModifiers: [{ value: 'NPU', label: 'Non-profit Use Only (NPU)' }],
     workspaceCloud: [{ value: 'GCP', label: 'GCP' }],
+    workspaceAccessManagement: [{ value: 'controlled', label: 'via DUOS' }],
+    workspaceDataUse: [{ value: 'GRU', label: 'General Research Use' }],
+    workspaceDataUseModifiers: [{ value: 'PUB', label: 'Publication Required (PUB)' }],
   }
 
   it('renders every Models section with its options', () => {
@@ -648,7 +660,7 @@ describe('LibraryFilters — model and workspace sections render', () => {
         sections={getFilterSectionsForAsset(AssetType.MODELS, withOptions)}
       />,
     )
-    for (const label of ['Format (AI Models)', 'License', 'Cloud (AI Models)', 'Tags']) {
+    for (const label of ['Access Request Process (AI Models)', 'Data Use (AI Models)', 'Data Use Modifiers (AI Models)', 'Format (AI Models)', 'License', 'Cloud (AI Models)', 'Tags']) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
     expect(screen.queryByText('No filters available')).not.toBeInTheDocument()
@@ -663,7 +675,7 @@ describe('LibraryFilters — model and workspace sections render', () => {
         sections={getFilterSectionsForAsset(AssetType.WORKSPACES, withOptions)}
       />,
     )
-    for (const label of ['Tools', 'Platform', 'Cloud (Workspaces)']) {
+    for (const label of ['Access Request Process (Workspaces)', 'Data Use (Workspaces)', 'Data Use Modifiers (Workspaces)', 'Tools', 'Platform', 'Cloud (Workspaces)']) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
     expect(screen.queryByText('Access (Workspaces)')).not.toBeInTheDocument()

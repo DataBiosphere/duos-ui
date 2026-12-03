@@ -550,3 +550,36 @@ describe('modelAsset — duosIdentifier', () => {
     expect(rows.map(row => row.duosIdentifier)).toEqual(['DUOS-M-000045', ''])
   })
 })
+
+describe('modelAsset — data use and access management filters', () => {
+  const withDataUse = (bucket: ReturnType<typeof makeBucket>, values: Array<Record<string, unknown>>) => {
+    bucket.study_details!.hits!.hits![0]._source!.study!.assets!.models!.forEach((entry, index) => Object.assign(entry, values[index]))
+    return bucket
+  }
+  const term = (code: string) => ({ code, description: code })
+  const response = makeResponse([withDataUse(makeBucket(1, [{ modelId: 1 }, { modelId: 2 }, { modelId: 3 }, { modelId: 4 }]), [
+    { format: 'A', accessManagement: 'open', dataUseSummary: { primary: [term('GRU')], secondary: [term('NPU')] } },
+    { format: 'A', accessManagement: 'controlled', dataUseSummary: { primary: [term('HMB')], secondary: [term('NPU')] } },
+    {},
+    { format: 'B', accessManagement: 'open', dataUseSummary: { primary: [term('GRU')], secondary: [term('PUB')] } },
+  ])])
+  const ids = (result: ReturnType<typeof modelAsset.transformResponse>) => result.items.map(item => modelAsset.getRowId(item))
+
+  it('keeps only the rows that match, and counts only those', () => {
+    const result = modelAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, modelAccessManagement: ['controlled'] })
+    expect(ids(result)).toEqual([2])
+    expect(result.total).toBe(1)
+  })
+
+  it('narrows by modifier among rows with the same primary code', () => {
+    const result = modelAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, modelDataUse: ['GRU'], modelDataUseModifiers: ['PUB'] })
+    expect(ids(result)).toEqual([4])
+    expect(result.total).toBe(1)
+  })
+
+  it('combines with the existing filters on the tab', () => {
+    const result = modelAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, modelFormat: ['A'], modelDataUse: ['GRU'] })
+    expect(ids(result)).toEqual([1])
+    expect(result.total).toBe(1)
+  })
+})

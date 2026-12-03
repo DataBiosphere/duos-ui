@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toAssetDataUseFields } from 'src/libs/assetDataUse'
+import { matchesAssetDataUseFilters, toAssetDataUseFields } from 'src/libs/assetDataUse'
 import { AssetDataUseWire } from 'src/types/library'
 
 const summary = {
@@ -53,5 +53,37 @@ describe('toAssetDataUseFields', () => {
   it('keeps a summary that has no secondary terms', () => {
     const primaryOnly = { primary: summary.primary }
     expect(toAssetDataUseFields({ dataUseSummary: primaryOnly }).dataUse).toEqual(primaryOnly)
+  })
+})
+
+describe('matchesAssetDataUseFilters', () => {
+  const none = { accessManagement: [], dataUse: [], dataUseModifiers: [] }
+  const row = { accessManagement: 'controlled' as const, dataUse: summary }
+
+  it('matches every row when no filter is set, including one without data use', () => {
+    expect(matchesAssetDataUseFilters(row, none)).toBe(true)
+    expect(matchesAssetDataUseFilters({}, none)).toBe(true)
+  })
+
+  it.each([
+    ['access management', { accessManagement: ['open', 'controlled'] }, true],
+    ['access management', { accessManagement: ['open'] }, false],
+    ['a primary code', { dataUse: ['GRU', 'HMB'] }, true],
+    ['a primary code', { dataUse: ['GRU'] }, false],
+    ['a modifier', { dataUseModifiers: ['NPU'] }, true],
+    ['a modifier', { dataUseModifiers: ['PUB'] }, false],
+  ])('filters by %s (%j matches: %s)', (_name, filters, expected) => {
+    expect(matchesAssetDataUseFilters(row, { ...none, ...filters })).toBe(expected)
+  })
+
+  it('combines the filters with AND', () => {
+    expect(matchesAssetDataUseFilters(row, { accessManagement: ['controlled'], dataUse: ['HMB'], dataUseModifiers: ['PUB'] })).toBe(false)
+    expect(matchesAssetDataUseFilters(row, { accessManagement: ['controlled'], dataUse: ['HMB'], dataUseModifiers: ['NPU'] })).toBe(true)
+  })
+
+  it('leaves out a row without data use or access management once a filter is set', () => {
+    expect(matchesAssetDataUseFilters({}, { ...none, accessManagement: ['open'] })).toBe(false)
+    expect(matchesAssetDataUseFilters({}, { ...none, dataUse: ['HMB'] })).toBe(false)
+    expect(matchesAssetDataUseFilters({ dataUse: { primary: [] } }, { ...none, dataUseModifiers: ['NPU'] })).toBe(false)
   })
 })

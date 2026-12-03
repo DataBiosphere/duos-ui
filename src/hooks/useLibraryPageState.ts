@@ -3,7 +3,7 @@ import { useLibraryData, useLibraryMetadata } from 'src/hooks/useLibraryData'
 import { useLibraryTabCounts, useOptionCorpus } from 'src/hooks/useLibraryTabCounts'
 import { useLibraryUrlState } from 'src/hooks/useLibraryUrlState'
 import { computeTabCounts, STUDY_ASSET_TABS } from 'src/hooks/libraryCounts'
-import { ActiveFilterChip, AssetType, AvailableFilters, FilterKey, FilterState, LibraryVersionNew, PaginationState, SortOrder } from 'src/types/library'
+import { ActiveFilterChip, AssetType, AvailableFilters, FilterKey, FilterOption, FilterState, LibraryVersionNew, PaginationState, SortOrder } from 'src/types/library'
 import { assetRegistry } from 'src/components/data_library/assets'
 import {
   EMPTY_FILTERS,
@@ -23,8 +23,8 @@ import { getFormattedName } from 'src/components/forms/SelectOptionInterface'
 
 // Filters whose options are read off the corpus rather than a static enum.
 const CORPUS_DERIVED_OPTION_KEYS: Partial<Record<AssetType, FilterKey[]>> = {
-  [AssetType.MODELS]: ['modelFormat', 'modelLicense', 'modelCloud', 'modelTags'],
-  [AssetType.WORKSPACES]: ['workspaceTools', 'workspacePlatform', 'workspaceCloud'],
+  [AssetType.MODELS]: ['modelAccessManagement', 'modelDataUse', 'modelDataUseModifiers', 'modelFormat', 'modelLicense', 'modelCloud', 'modelTags'],
+  [AssetType.WORKSPACES]: ['workspaceAccessManagement', 'workspaceDataUse', 'workspaceDataUseModifiers', 'workspaceTools', 'workspacePlatform', 'workspaceCloud'],
   [AssetType.PRESENTATIONS]: ['presentationEvent', 'presentationFormat', 'presentationAccess'],
   [AssetType.PUBLICATIONS]: ['publicationJournal', 'publicationAccess'],
   [AssetType.INTELLECTUAL_PROPERTY]: ['ipType', 'ipStatus'],
@@ -67,6 +67,7 @@ const DATA_USE_MODIFIER_LABELS: Record<string, string> = {
   'POP-M': 'Male-Specific Research (POP-M)',
   'POP-F': 'Female-Specific Research (POP-F)',
   'POP-PD': 'Pediatric Research Only (POP-PD)',
+  'POP': 'Population Variation Studies (POP)',
 }
 
 /**
@@ -78,6 +79,48 @@ const DATA_USE_MODIFIER_LABELS: Record<string, string> = {
 const dataUseModifierLabel = (code: string): string =>
   DATA_USE_MODIFIER_LABELS[code]
   ?? (code.startsWith('GS-') ? `Geographic Restriction (${code})` : code)
+
+const ACCESS_MANAGEMENT_OPTIONS: FilterOption[] = [
+  { value: 'open', label: 'Open Access' },
+  { value: 'controlled', label: 'via DUOS' },
+  { value: 'external', label: 'External to DUOS' },
+]
+
+const DATA_USE_OPTIONS: FilterOption[] = [
+  { value: 'HMB', label: 'Health/Medical/Biomedical' },
+  { value: 'GRU', label: 'General Research Use' },
+  { value: 'DS', label: 'Disease Specific' },
+  { value: 'OTHER', label: 'Other Restriction' },
+  { value: 'NRES', label: 'No Restrictions' },
+]
+
+// The asset tabs list each primary code their rows hold, NPOA included, which the dataset list lacks.
+const PRIMARY_DATA_USE_LABELS: Record<string, string> = {
+  ...Object.fromEntries(DATA_USE_OPTIONS.map(option => [option.value, option.label])),
+  NPOA: 'Population Origins/Ancestry (NPOA)',
+}
+
+interface AssetDataUseItem {
+  accessManagement?: string
+  dataUse?: { primary?: Array<{ code: string }>, secondary?: Array<{ code: string }> }
+}
+
+/** The values a tab's rows hold, worded like the dataset filters, so no checkbox matches nothing. */
+const assetDataUseOptions = (items: AssetDataUseItem[]) => {
+  const present = (codes: Array<string | undefined>) => new Set(codes.filter(Boolean))
+  const accessManagement = present(items.map(item => item.accessManagement))
+  const primary = [...present(items.flatMap(item => (item.dataUse?.primary ?? []).map(term => term.code)))] as string[]
+  const secondary = [...present(items.flatMap(item => (item.dataUse?.secondary ?? []).map(term => term.code)))] as string[]
+  return {
+    accessManagement: ACCESS_MANAGEMENT_OPTIONS.filter(option => accessManagement.has(option.value)),
+    dataUse: primary
+      .map(code => ({ value: code, label: PRIMARY_DATA_USE_LABELS[code] ?? code }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    dataUseModifiers: secondary
+      .map(code => ({ value: code, label: dataUseModifierLabel(code) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  }
+}
 
 export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab?: AssetType) {
   const [urlState, updateUrlState] = useLibraryUrlState(defaultTab)
@@ -213,8 +256,10 @@ export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab
         : []) as T[]
     }
 
-    const modelItems = fullCorpusItems<{ format?: string, license?: string, cloud?: string[], tags?: string[] }>(AssetType.MODELS)
-    const workspaceItems = fullCorpusItems<{ tools?: string[], platform?: string, cloud?: string[] }>(AssetType.WORKSPACES)
+    const modelItems = fullCorpusItems<AssetDataUseItem & { format?: string, license?: string, cloud?: string[], tags?: string[] }>(AssetType.MODELS)
+    const workspaceItems = fullCorpusItems<AssetDataUseItem & { tools?: string[], platform?: string, cloud?: string[] }>(AssetType.WORKSPACES)
+    const modelDataUseOptions = assetDataUseOptions(modelItems)
+    const workspaceDataUseOptions = assetDataUseOptions(workspaceItems)
     const presentationItems = fullCorpusItems<{ event?: string, format?: string, access?: string }>(AssetType.PRESENTATIONS)
     const publicationItems = fullCorpusItems<{ journal?: string, access?: string }>(AssetType.PUBLICATIONS)
     const intellectualPropertyItems = fullCorpusItems<{ type?: string, status?: string }>(AssetType.INTELLECTUAL_PROPERTY)
@@ -223,18 +268,8 @@ export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab
     const biospecimenItems = fullCorpusItems<{ optionalDataUse?: string }>(AssetType.BIOSPECIMENS)
 
     return {
-      accessManagement: [
-        { value: 'open', label: 'Open Access' },
-        { value: 'controlled', label: 'via DUOS' },
-        { value: 'external', label: 'External to DUOS' },
-      ],
-      dataUse: [
-        { value: 'HMB', label: 'Health/Medical/Biomedical' },
-        { value: 'GRU', label: 'General Research Use' },
-        { value: 'DS', label: 'Disease Specific' },
-        { value: 'OTHER', label: 'Other Restriction' },
-        { value: 'NRES', label: 'No Restrictions' },
-      ],
+      accessManagement: ACCESS_MANAGEMENT_OPTIONS,
+      dataUse: DATA_USE_OPTIONS,
       dataUseModifiers: dataUseModifierOptions,
       dataType: dataTypeAgg
         .map(bucket => ({ value: bucket.key as string, label: bucket.key as string, count: bucket.doc_count }))
@@ -249,6 +284,12 @@ export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab
       modelLicense: uniqueValues(modelItems.map(item => item.license)),
       modelCloud: uniqueValues(modelItems.flatMap(item => item.cloud || [])),
       modelTags: uniqueValues(modelItems.flatMap(item => item.tags || [])),
+      modelAccessManagement: modelDataUseOptions.accessManagement,
+      modelDataUse: modelDataUseOptions.dataUse,
+      modelDataUseModifiers: modelDataUseOptions.dataUseModifiers,
+      workspaceAccessManagement: workspaceDataUseOptions.accessManagement,
+      workspaceDataUse: workspaceDataUseOptions.dataUse,
+      workspaceDataUseModifiers: workspaceDataUseOptions.dataUseModifiers,
       presentationEvent: uniqueValues(presentationItems.map(item => item.event)),
       presentationFormat: uniqueValues(presentationItems.map(item => item.format)),
       presentationAccess: uniqueValues(presentationItems.map(item => item.access)),
