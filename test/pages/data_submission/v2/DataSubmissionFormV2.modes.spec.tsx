@@ -221,7 +221,8 @@ describe('DataSubmissionFormV2 editing a persisted study', () => {
     // The raw study payload keeps each list in its own property; only the registration read assembles them.
     const assets = {
       models: [{ modelId: 1, name: 'Stored Model' }],
-      workspaces: [{ workspaceId: 2, name: 'Stored Workspace' }],
+      // The form has no input for the deprecated free-text access; an update must send it back as stored.
+      workspaces: [{ workspaceId: 2, name: 'Stored Workspace', access: '  Registered Users  ' }],
       biospecimens: [{ biospecimenId: 3 }],
       legacyNote: 'kept',
     }

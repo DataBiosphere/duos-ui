@@ -18,7 +18,6 @@ type ArrayFilterParamConfig = {
     | 'modelCloud'
     | 'modelTags'
     | 'workspaceCloud'
-    | 'workspaceAccess'
     | 'presentationEvent'
     | 'presentationFormat'
     | 'presentationAccess'
@@ -68,7 +67,6 @@ const ARRAY_FILTER_PARAM_CONFIG: ArrayFilterParamConfig[] = [
   { key: 'modelCloud', param: 'modelCloud' },
   { key: 'modelTags', param: 'modelTags' },
   { key: 'workspaceCloud', param: 'workspaceCloud' },
-  { key: 'workspaceAccess', param: 'workspaceAccess' },
   { key: 'presentationEvent', param: 'presentationEvent' },
   { key: 'presentationFormat', param: 'presentationFormat' },
   { key: 'presentationAccess', param: 'presentationAccess' },
@@ -98,8 +96,9 @@ const RANGE_FILTER_PARAM_CONFIG: RangeFilterParamConfig[] = [
   },
 ]
 
-// Params from the retired presentation/publication "Datasets Cited" booleans.
-const RETIRED_PARAMS = ['datasetsCited', 'presentationsDatasetsCited', 'publicationsDatasetsCited']
+// Params from the retired presentation/publication "Datasets Cited" booleans and
+// the retired free-text workspace access filter (DT-4305).
+const RETIRED_PARAMS = ['datasetsCited', 'presentationsDatasetsCited', 'publicationsDatasetsCited', 'workspaceAccess']
 
 const DATE_FILTER_PARAM_CONFIG: DateFilterParamConfig[] = [
   { key: 'clinicalTrialDates', startParam: 'clinicalTrialStartDate', endParam: 'clinicalTrialEndDate' },

@@ -35,7 +35,6 @@ const defaultWorkspace: Workspace = {
   cloud: [],
   description: '',
   tools: [],
-  access: '',
   tags: [],
 }
 
@@ -194,14 +193,6 @@ export default function WorkspaceAddEdit(props: WorkspaceAddEditProps): React.JS
             optionsAreString={true}
             selectOptions={[]}
             defaultValue={workspace?.tools}
-            onChange={onChange}
-            disabled={readOnly}
-          />
-          <FormField
-            id="access"
-            title="Access"
-            defaultValue={workspace?.access}
-            placeholder="Access Type"
             onChange={onChange}
             disabled={readOnly}
           />

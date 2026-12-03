@@ -208,7 +208,7 @@ describe('workspaceAsset — transformResponse', () => {
     expect(row.url).toBe('https://app.terra.bio/#workspaces/test/example')
     expect(row.description).toBe('A test workspace')
     expect(row.tools).toEqual(['WDL', 'Jupyter'])
-    expect(row.access).toBe('open')
+    expect(row).not.toHaveProperty('access')
     expect(row.tags).toEqual(['genomics', 'cloud'])
   })
 
@@ -261,14 +261,13 @@ describe('workspaceAsset — transformResponse', () => {
     expect(result.total).toBe(30)
   })
 
-  it('returns empty tools / access / tags defaults for missing fields', () => {
+  it('returns empty tools / tags defaults for missing fields', () => {
     const response = makeResponse([
       makeBucket(1, [{ workspaceId: 1 }]),
     ])
     const row = workspaceAsset.transformResponse(response, pagination).items[0] as WorkspaceAsset
     expect(row.tools).toEqual([])
     expect(row.tags).toEqual([])
-    expect(row.access).toBe('')
     expect(row.name).toBe('')
     expect(row.platform).toBe('')
     expect(row.description).toBe('')
@@ -316,20 +315,11 @@ describe('workspaceAsset — transformResponse', () => {
     expect((result.items[0] as WorkspaceAsset).workspaceId).toBe(1)
   })
 
-  // `access` is a bare form field with no options or validator, and cloud is a
-  // creatable select, so both carry whatever casing the submitter typed.
+  // Cloud is a creatable select, so it carries whatever casing the submitter typed.
   it('matches the cloud filter regardless of the indexed casing', () => {
     const response = makeResponse([makeBucket(1, [{ workspaceId: 1, cloud: ['AWS'] }])])
 
     const result = workspaceAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, workspaceCloud: ['aws'] })
-
-    expect(result.total).toBe(1)
-  })
-
-  it('matches the access filter regardless of the indexed casing', () => {
-    const response = makeResponse([makeBucket(1, [{ workspaceId: 1, access: 'Open' }])])
-
-    const result = workspaceAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, workspaceAccess: ['open'] })
 
     expect(result.total).toBe(1)
   })
@@ -380,21 +370,8 @@ describe('workspaceAsset — transformResponse', () => {
     expect((result.items[0] as WorkspaceAsset).workspaceId).toBe(2)
   })
 
-  it('returns only workspaces matching the access filter', () => {
-    const response = makeResponse([
-      makeBucket(1, [
-        { workspaceId: 1, access: 'open' },
-        { workspaceId: 2, access: 'restricted' },
-      ]),
-    ])
-
-    const result = workspaceAsset.transformResponse(response, pagination, {
-      ...EMPTY_FILTERS,
-      workspaceAccess: ['open'],
-    })
-
-    expect(result.total).toBe(1)
-    expect((result.items[0] as WorkspaceAsset).workspaceId).toBe(1)
+  it('does not search the retired free-text access field', () => {
+    expect(workspaceAsset.searchFields).not.toContain('study.assets.workspaces.access')
   })
 })
 
@@ -483,7 +460,7 @@ describe('workspaceAsset — makeColumns', () => {
     expect(fields).toContain('url')
     expect(fields).toContain('description')
     expect(fields).toContain('tools')
-    expect(fields).toContain('access')
+    expect(fields).not.toContain('access')
     expect(fields).toContain('tags')
   })
 
@@ -495,16 +472,6 @@ describe('workspaceAsset — makeColumns', () => {
 })
 
 describe('workspaceAsset — indexed values are normalized', () => {
-  it('matches a row whose indexed access carries stray whitespace', () => {
-    const response = makeResponse([makeBucket(1, [{ workspaceId: 1, access: '  open ' }])])
-
-    // The option list is built from trimmed values, so the row has to be
-    // trimmed too or the filter that offered 'open' drops the only row.
-    const result = workspaceAsset.transformResponse(response, pagination, { ...EMPTY_FILTERS, workspaceAccess: ['open'] })
-
-    expect(result.items).toHaveLength(1)
-  })
-
   it('trims list-shaped values and drops the empties', () => {
     const response = makeResponse([makeBucket(1, [{ workspaceId: 1, cloud: ['  AWS ', '  ', 'GCP'] }])])
 
