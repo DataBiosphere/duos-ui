@@ -54,10 +54,22 @@ describe('createHealthLookup', () => {
     expect(await lookup(IDENTIFIERS)).toEqual({ kind: 'ok', data: { datasets: [SUMMARY, { identifier: 'DUOS-000999', status: 'unavailable' }] } })
   })
 
-  it('reports a 405 as disabled, without retrying', async () => {
-    const { fetchMock, lookup } = setup(new Response(null, { status: 405 }))
+  it('reports Consent\'s 405 as disabled, without retrying', async () => {
+    const { fetchMock, lookup } = setup(json({ code: 405, message: 'HTTP 405 Method Not Allowed' }, 405, { allow: 'GET,OPTIONS' }))
 
     expect(await lookup(IDENTIFIERS)).toEqual({ kind: 'disabled' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['with no body', new Response(null, { status: 405 })],
+    ['with a page', new Response('<html>Method Not Allowed</html>', { status: 405, headers: { allow: 'GET' } })],
+    ['with another JSON shape', json({ error: 'method not allowed' }, 405, { allow: 'GET' })],
+    ['that allows POST', json({ code: 405, message: 'HTTP 405 Method Not Allowed' }, 405, { allow: 'GET, POST' })],
+  ])('fails a 405 %s, which is not Consent saying the lookup is off', async (_, response) => {
+    const { fetchMock, lookup } = setup(response)
+
+    expect(await lookup(IDENTIFIERS)).toEqual({ kind: 'failed', reason: 'the lookup answered 405, but not as Consent does when its lookup is turned off', unreachable: false })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -73,8 +85,8 @@ describe('createHealthLookup', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('waits for the Retry-After of a 429', async () => {
-    const { sleep, lookup } = setup(new Response(null, { status: 429, headers: { 'retry-after': '3' } }), json({ datasets: [] }))
+  it.each([429, 503, 408])('waits for the Retry-After of a %i', async (status) => {
+    const { sleep, lookup } = setup(new Response(null, { status, headers: { 'retry-after': '3' } }), json({ datasets: [] }))
 
     await lookup(RANKING)
 
@@ -93,6 +105,14 @@ describe('createHealthLookup', () => {
 
     expect(await lookup(IDENTIFIERS)).toEqual({ kind: 'failed', reason: 'the lookup answered 400', unreachable: false })
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a 405 whose body is cut off, since it may be Consent saying the lookup is off', async () => {
+    const cutOff = new Response(new ReadableStream({ pull: controller => controller.error(new TypeError('terminated')) }), { status: 405, headers: { allow: 'GET,OPTIONS' } })
+    const { fetchMock, lookup } = setup(cutOff, json({ code: 405, message: 'HTTP 405 Method Not Allowed' }, 405, { allow: 'GET,OPTIONS' }))
+
+    expect(await lookup(RANKING)).toEqual({ kind: 'disabled' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('retries a response whose body is cut off', async () => {

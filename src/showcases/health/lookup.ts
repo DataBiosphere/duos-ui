@@ -7,10 +7,10 @@
  * - `ok`: the parsed response.
  * - `disabled`: Consent answered 405 because the public lookup is turned off
  *   (`showcase.publicLookupEnabled`). That is a known state, so the check skips identifiers instead
- *   of failing, and does not retry.
+ *   of failing, and does not retry. Only Consent's own 405 counts (`isLookupOff`).
  * - `failed`: a network error, a timeout, a 408, 429 or 5xx that outlasted the retries, which marks
- *   the lookup `unreachable`, or an answer that no retry changes (another 4xx, a redirect, or a
- *   body outside the contract).
+ *   the lookup `unreachable`, or an answer that no retry changes (another 4xx, a 405 from something
+ *   other than Consent, a redirect, or a body outside the contract).
  */
 import {
   AllResponseSchema,
@@ -75,6 +75,22 @@ export function lookupUrl(configured: string | undefined): string {
   return `${parsed.origin}${LOOKUP_PATH}`
 }
 
+/**
+ * True for the 405 Consent gives when the lookup is off: its GET-only Swagger route answers the
+ * POST, so `Allow` has no POST and the body is Consent's error shape, `{ code: 405, message }`.
+ * A 405 from a proxy or from another service at a wrong origin has another shape, and is a failure.
+ */
+function isLookupOff(res: Response, text: string): boolean {
+  const allowsPost = (res.headers.get('allow') ?? '').split(',').some(method => method.trim().toUpperCase() === 'POST')
+  try {
+    const body = JSON.parse(text) as { code?: unknown, message?: unknown } | null
+    return !allowsPost && body?.code === 405 && typeof body.message === 'string'
+  }
+  catch {
+    return false
+  }
+}
+
 export interface HealthLookupOptions {
   /** The full lookup URL, from `lookupUrl`. */
   url: string
@@ -105,13 +121,26 @@ export function createHealthLookup(options: HealthLookupOptions): HealthLookup {
       return { retry: `could not reach the lookup (${error instanceof Error ? error.message : String(error)})` }
     }
 
+    if (res.status === 405) {
+      // A body cut off while it is read is transient, as it is for a 200 below.
+      let text: string
+      try {
+        text = await res.text()
+      }
+      catch (error) {
+        return { retry: `the lookup response was cut off (${error instanceof Error ? error.message : String(error)})` }
+      }
+      return isLookupOff(res, text)
+        ? { done: { kind: 'disabled' } }
+        : { done: { kind: 'failed', reason: 'the lookup answered 405, but not as Consent does when its lookup is turned off', unreachable: false } }
+    }
     // Node keeps a connection busy until its body is read or cancelled.
     if (!res.ok) await res.body?.cancel().catch(() => undefined)
     if (res.status >= 300 && res.status < 400) return { done: { kind: 'failed', reason: `the lookup redirected with ${res.status}`, unreachable: false } }
-    if (res.status === 405) return { done: { kind: 'disabled' } }
-    if (res.status === 429) return { retry: 'the lookup answered 429', retryAfterMs: retryAfterMs(res.headers.get('retry-after')) }
-    // 408 is a server timing the request out, so it is retried like a 5xx.
-    if (res.status >= 500 || res.status === 408) return { retry: `the lookup answered ${res.status}` }
+    // 408 is a server timing the request out, so it is retried like a 5xx. Any of them may say how long to wait.
+    if (res.status === 429 || res.status >= 500 || res.status === 408) {
+      return { retry: `the lookup answered ${res.status}`, retryAfterMs: retryAfterMs(res.headers.get('retry-after')) }
+    }
     if (!res.ok) return { done: { kind: 'failed', reason: `the lookup answered ${res.status}`, unreachable: false } }
 
     // The timeout covers the body too, so a stall or reset while reading it is transient.

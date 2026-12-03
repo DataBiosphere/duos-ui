@@ -49,6 +49,18 @@ describe('withRetry', () => {
     expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([500, 1_000])
   })
 
+  it('never waits less than the backoff, so a Retry-After of 0 does not repeat at once', async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined)
+    const attempt = vi.fn<(n: number) => Promise<AttemptResult<string>>>()
+      .mockResolvedValueOnce({ retry: '429', retryAfterMs: 0 })
+      .mockResolvedValueOnce({ retry: '429', retryAfterMs: 50 })
+      .mockResolvedValueOnce({ done: 'answer' })
+
+    await withRetry(attempt, options(sleep))
+
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([100, 200])
+  })
+
   it('caps the exponential backoff', async () => {
     const sleep = vi.fn().mockResolvedValue(undefined)
     const attempt = vi.fn().mockResolvedValue({ retry: 'down' })

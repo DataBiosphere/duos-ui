@@ -14,7 +14,8 @@ export interface RetryOptions {
   attempts: number
   /** The wait before the second attempt; it doubles for each one after. */
   baseDelayMs: number
-  /** No wait is longer than this, a server's `Retry-After` included. */
+  /** No wait is longer than this, a server's `Retry-After` included. A `Retry-After` shorter than
+   * the backoff, such as 0 or a past date, does not shorten the wait. */
   maxDelayMs: number
   /** Injectable for tests. */
   sleep?: (ms: number) => Promise<void>
@@ -37,7 +38,7 @@ export async function withRetry<T>(attempt: (attemptNumber: number) => Promise<A
     reason = result.retry
     if (attemptNumber < attempts) {
       const backoff = baseDelayMs * 2 ** (attemptNumber - 1)
-      await sleep(Math.min(result.retryAfterMs ?? backoff, maxDelayMs))
+      await sleep(Math.min(Math.max(result.retryAfterMs ?? 0, backoff), maxDelayMs))
     }
   }
   return { ok: false, reason, attempts }
