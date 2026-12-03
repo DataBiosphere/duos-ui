@@ -4,7 +4,7 @@
  *
  * - Failing: an unavailable identifier, a lookup that failed after its retries, a broken link.
  * - Listed only: an empty computed shelf, a link that could not be verified, and a disabled lookup
- *   (Consent answered 405), which skips the identifier checks.
+ *   (Consent answered 405), which skips the remaining identifier checks.
  *
  * Every run lists every open problem and fails while one is open. The summary puts problems first
  * seen today above those still open. On the weekly digest day it also shows how long each one has
@@ -31,13 +31,17 @@ export interface History {
 
 const hiddenNote = (status: string) => status === 'hidden' ? ' (hidden)' : ''
 
+/** Text from a URL or a server, with the characters that would start an escape, a code span, a
+ * link, a tag or emphasis in the summary escaped. `cell` then escapes what would end a table cell. */
+const plain = (text: string) => text.replace(/[\\`[\]<*]/g, String.raw`\$&`)
+
 const linkFinding = (failing: boolean, kind: Finding['kind'], link: LinkFinding): Finding => ({
   // One id however the link answers, so a broken link that answers 403 for a day keeps its date.
   id: `link:${link.url}`,
   failing,
   kind,
   where: link.locations.map(({ showcase, status, path }) => `${showcase}${hiddenNote(status)} \`${path}\``).join('; '),
-  detail: `${link.url}: ${link.reason}`,
+  detail: `${plain(link.url)}: ${plain(link.reason)}`,
 })
 
 export function collectFindings(identifiers: IdentifierReport, links: LinkReport): Finding[] {
@@ -56,7 +60,7 @@ export function collectFindings(identifiers: IdentifierReport, links: LinkReport
       failing: true,
       kind: 'Lookup failed' as const,
       where: shelf(finding),
-      detail: `${finding.mode} lookup: ${finding.reason}`,
+      detail: `${finding.mode} lookup: ${plain(finding.reason)}`,
     })),
     ...links.broken.map(link => linkFinding(true, 'Broken link', link)),
     ...identifiers.emptyShelves.map(finding => ({
@@ -109,7 +113,7 @@ export function nextHistory(findings: readonly Finding[], previous: History, tod
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
 
 /** Markdown table cells: no pipes or line breaks from config or server text. */
-const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ')
+const cell = (text: string) => text.replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ')
 
 export interface SummaryInput {
   findings: readonly Finding[]
@@ -137,7 +141,7 @@ export function renderSummary(input: SummaryInput): string {
     `${failing ? '**Failing.**' : '**Passing.**'} Checked ${checkedShowcases.length} showcase(s)${checkedShowcases.length ? ` (${checkedShowcases.join(', ')})` : ''} and ${checkedLinks} link(s) on ${today}.`,
   ]
   if (lookupDisabled) {
-    lines.push('', `> The lookup at ${lookupOrigin} answered 405: it is turned off, so dataset identifiers and shelves were not checked.`)
+    lines.push('', `> The lookup at ${lookupOrigin} answered 405: it is turned off, so the remaining dataset identifiers and shelves were not checked.`)
   }
   if (lookupUnreachable) {
     lines.push('', `> The lookup at ${lookupOrigin} stopped answering, so the remaining dataset identifiers and shelves were not checked.`)
@@ -148,7 +152,7 @@ export function renderSummary(input: SummaryInput): string {
   }
   lines.push(
     '',
-    'An unavailable identifier is private, removed or never existed; the public lookup does not say which. Check it in the DUOS catalog with an authorized account.',
+    'An unavailable identifier is private, removed or never existed, or is not eligible for its section; a pin can also be outside its shelf\'s `scope`. The public lookup does not say which. Check it in the DUOS catalog with an authorized account.',
   )
   if (findings.some(finding => finding.kind === 'Could not verify link')) {
     lines.push('', 'Open each link that could not be verified in a browser: the site refused the check, which does not show whether visitors can reach it.')

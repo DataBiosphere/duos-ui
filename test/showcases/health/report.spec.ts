@@ -116,6 +116,30 @@ describe('renderSummary', () => {
     expect(summary).not.toContain('Open for')
   })
 
+  it('escapes backslashes and backticks from a URL or a server, and keeps its own code spans', () => {
+    const links = { checked: 1, broken: [{ url: 'https://gone.example.org/a`b\\c|d', reason: 'no answer (bad `host`)', locations: [{ showcase: 'partner', status: 'live' as const, path: 'sections.hero.cta.url' }] }], unverified: [] }
+    const failed = { ...NONE, lookupFailures: [{ showcase: 'partner', status: 'live' as const, section: 'open-access-datasets' as const, mode: 'identifiers' as const, reason: 'could not reach the lookup (a\\b `c`)' }] }
+    const rows = collectFindings(failed, links)
+
+    const summary = renderSummary({ ...input, findings: rows, history: nextHistory(rows, { version: 1, firstSeen: {} }, '2026-11-09') })
+
+    expect(summary).toContain('| partner `sections.hero.cta.url` | https://gone.example.org/a\\`b\\\\c\\|d: no answer (bad \\`host\\`) |')
+    expect(summary).toContain('| partner `open-access-datasets` | identifiers lookup: could not reach the lookup (a\\\\b \\`c\\`) |')
+  })
+
+  it('keeps a URL from adding a link, a tag or emphasis to the summary', () => {
+    const links = { checked: 1, broken: [{ url: 'https://example.org/x)[click](https://evil.example/)<b>*y*', reason: 'answered 404', locations: [{ showcase: 'partner', status: 'live' as const, path: 'sections.hero.cta.url' }] }], unverified: [] }
+    const rows = collectFindings(NONE, links)
+
+    const summary = renderSummary({ ...input, findings: rows, history: nextHistory(rows, { version: 1, firstSeen: {} }, '2026-11-09') })
+
+    expect(summary).toContain(String.raw`https://example.org/x)\[click\](https://evil.example/)\<b>\*y\*: answered 404`)
+  })
+
+  it('says a pin outside its scope is one of the reasons an identifier is unavailable', () => {
+    expect(renderSummary(input)).toContain('is not eligible for its section; a pin can also be outside its shelf\'s `scope`')
+  })
+
   it('adds how long each problem has been open on the digest', () => {
     const summary = renderSummary({ ...input, digest: true })
 
