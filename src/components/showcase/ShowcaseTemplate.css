@@ -71,16 +71,6 @@
   white-space: nowrap;
 }
 
-/* Provisional (S3.2): the notice that handoffs are off in a production-data preview. */
-.showcase-template__preview-notice {
-  margin: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--showcase-border-strong);
-  border-radius: 4px;
-  background: var(--showcase-surface);
-  color: var(--showcase-muted-text);
-}
-
 /* Sub-nav and same-page links scroll smoothly, unless the visitor asks for reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   html:has(.showcase-template) {

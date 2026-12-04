@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PREVIEW_NOTICE, ShowcaseTemplate } from 'src/components/showcase/ShowcaseTemplate'
+import { ShowcaseTemplate } from 'src/components/showcase/ShowcaseTemplate'
 import { SHOWCASE_MAIN_HEADING_ID, type ShowcasePageInfo, ShowcasePageInfoContext } from 'src/components/showcase/showcaseTemplateContract'
 import type { SectionRegistry, SectionRegistryEntry, SectionRendererProps } from 'src/components/showcase/sectionRegistry'
 import { lookupShowcaseDatasets } from 'src/libs/ajax/ShowcaseCatalog'
@@ -95,18 +95,6 @@ describe('ShowcaseTemplate', () => {
     renderTemplate()
     expect(lookup).toHaveBeenCalledTimes(1)
     expect(lookup.mock.calls[0][0]).toMatchObject({ mode: 'ranking', section: 'latest-data-releases' })
-  })
-
-  it('shows no preview notice when handoffs open', () => {
-    renderTemplate()
-    expect(screen.queryByRole('note')).toBeNull()
-  })
-
-  it('says why handoffs are off in a production-data preview, inside main', () => {
-    renderTemplate(configWith(sections), registry, { enabled: false })
-    const notice = screen.getByRole('note')
-    expect(notice).toHaveTextContent(PREVIEW_NOTICE)
-    expect(notice.closest('main')).not.toBeNull()
   })
 
   it('puts the masthead after the skip link and outside main', () => {

@@ -23,7 +23,7 @@ const BARD = 'https://terra-bard-dev.appspot.com'
 const ECM = 'https://externalcreds.dsde-dev.broadinstitute.org'
 const TDR = 'https://jade.datarepo-dev.broadinstitute.org'
 const TERRA = 'https://bvdp-saturn-dev.appspot.com'
-// A content preview reads production Consent while apiUrl stays on dev.
+// A showcase lookup URL on another Consent than apiUrl.
 const SHOWCASE = 'https://consent.dsde-prod.broadinstitute.org'
 const SHOWCASE_SOURCE = `${SHOWCASE}/showcase/`
 // What readConfig() fills in for env dev; the policy admits the bucket, not the object.
