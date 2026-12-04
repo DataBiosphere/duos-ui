@@ -342,15 +342,7 @@ request gets a 401 and DUOS returns you to the home page. Re-run consent's
 
 1. In consent, start the local stack, run `scripts/seed-showcase-fixture.sh` and then
    `scripts/index-es.sh`. The first adds DUOS-990001 to DUOS-990005 to the local database; see
-   "Data Showcase fixture" in consent's DEVNOTES.md. Add this block to the rendered
-   `config/consent.yaml`, and restart the `consent` container. A dotted
-   `showcase.publicLookupEnabled` key is ignored. Rendering the chart configs again replaces this
-   file, so add the block again afterwards.
-
-   ```yaml
-   showcase:
-     publicLookupEnabled: true
-   ```
+   "Data Showcase fixture" in consent's DEVNOTES.md.
 2. In `public/config.json`, set `env` to `local`, `bffEnabled` to `false`, `showcaseEnabled` to
    `true`, and `apiUrl` to the local Consent:
 
