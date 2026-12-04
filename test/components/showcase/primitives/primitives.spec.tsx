@@ -222,7 +222,7 @@ describe('ShowcaseLink handoffs (S3.2)', () => {
     expect(screen.getByRole('link', { name: 'Public page' })).toHaveAttribute('href', href)
   })
 
-  describe('in a production-data preview', () => {
+  describe('in a layout-only preview', () => {
     const PREVIEW: ShowcaseHandoffs = { enabled: false }
 
     it.each(['/datalibrary?query=heart', '/dataset/DUOS-000790', '/dar_application/abc', '/?redirectTo=%2Fdataset%2FDUOS-000790'])('renders %s as text, not a link', (href) => {
