@@ -1,0 +1,53 @@
+{
+  "example": "assets, Workspaces tab sorted by access management",
+  "source": "docs/plans/typed-search-assets-registry.md#3-sort-keys",
+  "user": { "roles": ["RESEARCHER"] },
+  "request": {
+    "view": "assets",
+    "assetType": "workspaces",
+    "scope": { "library": null },
+    "sort": { "key": "accessManagement", "order": "asc" }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "view": "assets",
+      "total": 3,
+      "page": { "offset": 0, "limit": 25 },
+      "results": [
+        {
+          "studyId": 7,
+          "studyName": "Heart Study",
+          "assetKey": "id:12",
+          "workspaceId": 12,
+          "duosIdentifier": "DUOS-W-000012",
+          "name": "Cardiac analysis",
+          "platform": "Terra",
+          "accessManagement": "controlled",
+          "dataUse": { "primary": [ {"code": "GRU", "description": "General research use"} ], "secondary": [] }
+        },
+        {
+          "studyId": 9,
+          "studyName": "Lung Study",
+          "assetKey": "id:14",
+          "workspaceId": 14,
+          "duosIdentifier": "DUOS-W-000014",
+          "name": "Lung imaging",
+          "platform": "Terra",
+          "accessManagement": "open",
+          "dataUse": { "primary": [], "secondary": [] }
+        },
+        {
+          "studyId": 9,
+          "studyName": "Lung Study",
+          "assetKey": "id:13",
+          "workspaceId": 13,
+          "duosIdentifier": "DUOS-W-000013",
+          "name": "Lung variants",
+          "platform": "Terra",
+          "dataUse": { "primary": [], "secondary": [] }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "example": "Q6 1.2, the study page, a Researcher who created only dataset 105 of the study",
+  "source": "docs/plans/typed-search-examples-open-questions.md#12-the-study-page",
+  "user": { "roles": ["RESEARCHER"], "relation": "created dataset 105 of study 42, which is not public, and nothing else" },
+  "request": { "view": "studies", "scope": {"studyId": 42}, "page": {"offset": 0, "limit": 1} },
+  "response": {
+    "status": 404,
+    "body": { "message": "Not found: studyId", "code": 404 },
+    "serverCheck": "the dataset creator grant covers dataset 105 only; the study header of study 42 stays hidden"
+  }
+}
