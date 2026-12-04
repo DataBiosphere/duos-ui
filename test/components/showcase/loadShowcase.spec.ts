@@ -167,7 +167,6 @@ describe('loadShowcase', () => {
 
   interface LoadOptions {
     isShowcaseEnabled?: () => Promise<boolean>
-    isShowcaseHandoffsEnabled?: () => Promise<boolean>
     isShowcaseHiddenPreviewEnabled?: () => Promise<boolean>
     isProductionEnv?: () => Promise<boolean>
     catalogFixtureKeys?: readonly string[]
@@ -176,14 +175,13 @@ describe('loadShowcase', () => {
 
   const loadWith = async ({
     isShowcaseEnabled = on,
-    isShowcaseHandoffsEnabled = off,
     isShowcaseHiddenPreviewEnabled = off,
     isProductionEnv = on,
     catalogFixtureKeys = [],
     key = 'example-partner',
   }: LoadOptions = {}) => {
     vi.resetModules()
-    vi.doMock('src/libs/config', () => ({ isShowcaseEnabled, isShowcaseHandoffsEnabled, isShowcaseHiddenPreviewEnabled, isProductionEnv }))
+    vi.doMock('src/libs/config', () => ({ isShowcaseEnabled, isShowcaseHiddenPreviewEnabled, isProductionEnv }))
     vi.doMock('src/showcases', () => ({
       showcaseEntries: [partner, hidden],
       showcaseConfigs: { 'example-partner': partnerConfig, 'hidden-partner': {} },
@@ -208,17 +206,6 @@ describe('loadShowcase', () => {
       handoffsEnabled: true,
       lookupsEnabled: true,
     })
-  })
-
-  // The lookup reads this environment's own Consent as the signed-in user, so the old binding flag,
-  // which compared the anonymous lookup URL, no longer decides anything (DT-4567 removes it).
-  it.each([
-    ['on', on],
-    ['off', off],
-    ['unreadable', unreadable],
-  ])('opens handoffs wherever lookups run, with the binding flag %s', async (_label, isShowcaseHandoffsEnabled) => {
-    const result = await loadWith({ isShowcaseHandoffsEnabled })
-    expect(result).toMatchObject({ status: 'found', lookupsEnabled: true, handoffsEnabled: true })
   })
 
   // DT-4565: a registry config lists production identifiers, so only production looks them up.

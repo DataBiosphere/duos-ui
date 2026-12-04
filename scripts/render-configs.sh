@@ -77,9 +77,7 @@ TDR_URL_DEFAULT="https://jade.datarepo-dev.broadinstitute.org"
 BARD_URL_DEFAULT="https://terra-bard-dev.appspot.com"
 # The Consent that answers the anonymous showcase lookup. The server never
 # takes it from DUOS_API_URL, and answers 503 without it. The default is the
-# same Consent as API_URL_DEFAULT, so a new setup looks up its own catalog and
-# the server keeps the showcase handoffs on. Set production Consent by hand to
-# preview a showcase with its real datasets.
+# same Consent as API_URL_DEFAULT, so a new setup looks up its own catalog.
 SHOWCASE_API_URL_DEFAULT="$API_URL_DEFAULT"
 # Every deployed environment enforces the Content Security Policy
 # (terra-helmfile#6500), so local dev enforces it too.

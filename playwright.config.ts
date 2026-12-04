@@ -131,7 +131,6 @@ export default defineConfig({
         PORT: '3001',
         ...oidcEnv(MOCK_BASE_URL),
         DUOS_API_URL: MOCK_CONSENT_URL,
-        // The same Consent as DUOS_API_URL, so the server turns showcase handoffs on (DT-4354).
         DUOS_SHOWCASE_API_URL: MOCK_CONSENT_URL,
         // The mock provider replaces the role fixture here.
         DUOS_TEST_SIGNIN_ENABLED: 'false',
