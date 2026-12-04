@@ -433,6 +433,14 @@ in the `SHOWCASE_HEALTH_SERVICE_ACCOUNT` repository variable. Only scheduled and
 a scheduled run also warns when the variable is not set or `SHOWCASE_HEALTH_LOOKUP_URL` is not
 production.
 
+The account is `duos-showcase-health@broad-dsde-prod.iam.gserviceaccount.com`. Its Workload
+Identity binding was granted by hand in the Cloud Console, not through `terraform-ap-deployments`:
+that repository's `can_impersonate_service_accounts` trusts every ref of the repository, and this
+binding must trust only `develop`. It grants `roles/iam.workloadIdentityUser` to
+`principal://iam.googleapis.com/projects/1038484894585/locations/global/workloadIdentityPools/github-wi-pool/subject/repo:DataBiosphere/duos-ui:ref:refs/heads/develop`.
+Don't widen it to the repository: a PR can edit the workflow, and every run requests
+`id-token: write`.
+
 | When | Checks | Fails when |
 | ---- | ------ | ---------- |
 | Daily, and on demand from the Actions tab | Every registered showcase, `hidden` ones included | Any failing problem is open, every day it stays open |
