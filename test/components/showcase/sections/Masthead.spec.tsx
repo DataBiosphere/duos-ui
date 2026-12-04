@@ -189,7 +189,7 @@ describe('Masthead', () => {
       expect(searchButton()).not.toHaveAccessibleDescription()
     })
 
-    it('turns search off in a production-data preview and says so', async () => {
+    it('turns search off in a layout-only preview and says so', async () => {
       renderMasthead(configWith(), { enabled: false })
       expect(searchBox()).toBeDisabled()
       expect(searchButton()).toBeDisabled()

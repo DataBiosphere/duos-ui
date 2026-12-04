@@ -85,19 +85,6 @@ describe('ShowcasePage', () => {
     })
   })
 
-  it('shows the preview notice when the environment binding turns handoffs off', async () => {
-    vi.mocked(loadShowcase).mockResolvedValue({ ...found, handoffsEnabled: false })
-    renderAt('/showcase/example-partner')
-    expect(await screen.findByRole('note')).toHaveTextContent('content preview with production data')
-  })
-
-  it('shows no preview notice when handoffs open', async () => {
-    vi.mocked(loadShowcase).mockResolvedValue(found)
-    renderAt('/showcase/example-partner')
-    await screen.findByRole('heading', { level: 1, name: 'Example Partner Data' })
-    expect(screen.queryByRole('note')).toBeNull()
-  })
-
   it('asks for the flagship at /data', async () => {
     vi.mocked(loadShowcase).mockResolvedValue(found)
     renderAt('/data')
