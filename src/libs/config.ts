@@ -70,10 +70,6 @@ class ConfigClass {
     return getProject()
   }
 
-  async getShowcaseApiUrl(): Promise<string> {
-    return getShowcaseApiUrl()
-  }
-
   async isShowcaseEnabled(): Promise<boolean> {
     return isShowcaseEnabled()
   }
@@ -153,15 +149,6 @@ export const getUpstreamApiUrl = async (): Promise<string> => {
 export const getBannersUrl = async (): Promise<string> => {
   const config = await loadConfig()
   return config.bannersUrl ?? ''
-}
-
-/**
- * The Consent origin for legacy-mode showcase lookups, or '' when none is
- * configured. Independent of apiUrl: content previews read production.
- */
-export const getShowcaseApiUrl = async (): Promise<string> => {
-  const config = await loadConfig()
-  return config.showcaseApiUrl ?? ''
 }
 
 export const getBardApiUrl = async (): Promise<string> => { // Mixpanel
