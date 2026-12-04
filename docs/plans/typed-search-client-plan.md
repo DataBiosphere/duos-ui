@@ -150,16 +150,17 @@ type TypedSearchResult<TRow> =
 - A helper module in `test/fixtures/typed-search/` loads a fixture by its path and gives a spec its
   request and its response. It also gives a mock of `DataSet.searchTyped` that answers a request
   with the response of the fixture, so that a UI ticket tests a page against the examples of the
-  contract. The helper gives the request of a 200 or a 404 fixture as a `TypedSearchRequest`, and
-  the request of each other fixture as `unknown`.
-- The 400 fixtures (the `errors/` folders) hold requests that break the contract on purpose: two
-  scope keys, or a field that the view does not accept. They are not typed requests, and the test
-  does not check their shape.
+  contract. The helper gives the request of a 200, a 403 or a 404 fixture as a `TypedSearchRequest`,
+  and the request of a 400 fixture as `unknown`.
+- The 400 fixtures hold requests that break the contract on purpose: two scope keys, or a field
+  that the view does not accept. They are not typed requests, and the test does not check their
+  shape. The 403 fixtures are valid typed requests: the server refuses them for the role of the
+  user, not for their shape.
 - The contract test runs for each fixture file:
-  - for a 200 or a 404, the request is a `TypedSearchRequest`: a known view, exactly one scope,
-    and only the fields that the view accepts;
-  - `DataSet.searchTyped` sends the request without a change. A request of an error fixture goes
-    in through a cast in the test;
+  - for a 200, a 403 or a 404, the request is a `TypedSearchRequest`: a known view, exactly one
+    scope, and only the fields that the view accepts;
+  - `DataSet.searchTyped` sends the request without a change. A request of a 400 fixture goes in
+    through a cast in the test;
   - for a 200, the method returns the body, and the body has the shape of its view (`total`,
     `page`, `results`, and each facet as a list of `value` and `count`; or the totals of the
     `counts` view);
