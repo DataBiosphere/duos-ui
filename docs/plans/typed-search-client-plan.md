@@ -1,0 +1,206 @@
+# Typed Search Client and Migration Flag — Plan
+
+Ticket: [DT-4512](https://broadworkbench.atlassian.net/browse/DT-4512) (backlog U1, epic
+[DT-4500](https://broadworkbench.atlassian.net/browse/DT-4500), "Retire Elasticsearch: move DUOS
+search to PostgreSQL").
+
+**Status: proposal (2026-12-03).** This document asks the team to confirm the plan before the code
+slices start. Section 7 lists the questions for the team.
+
+## 1. Purpose
+
+Consent replaces its two Elasticsearch search endpoints with one typed endpoint,
+`POST /api/search`. DT-4512 gives duos-ui a client for that endpoint, a flag for the migration, and
+shared mocks, so that the UI tickets that follow can each move one page and merge on their own.
+
+DT-4512 moves no page. With the flag off or on, every page keeps its search requests of today.
+
+The contract is in the consent repository, under `docs/plans/`:
+
+- `typed-search-contract.md`: the endpoint, the request, the response, the limits and the errors.
+- `typed-search-examples-datasets.md`, `typed-search-studies.md`, `typed-search-examples-assets.md`
+  and `typed-search-counts.md`: the examples of each view.
+- `elasticsearch-to-postgresql-plan.md`: the design. Its section 9.2 puts the duos-ui change
+  behind a feature flag.
+
+## 2. Search in duos-ui today
+
+- `src/libs/ajax/DataSet.ts` has two search methods. `searchDatasetIndex` posts an Elasticsearch
+  query to `/api/dataset/search/index` and returns `DatasetTerm[]`. `searchDatasetIndexV2` posts
+  to `/api/dataset/search/index/v2` and returns `ElasticsearchResponse` (rows, a total and
+  aggregations).
+- The callers build Elasticsearch queries and read Elasticsearch shapes (`src/types/elastic.ts`):
+  the Data Library and Submissions hooks (`useLibraryData`, `useLibraryTabCounts`,
+  `useStudyDetailsData`), `DatasetStatistics`, `DACDatasets`, the Manage DAC grids and
+  `BucketUtils`.
+- No code calls `/api/search`, and no test shares a search fixture: each spec builds its own rows.
+- A rollout flag is a key of `config.json` with a reader in `src/libs/config.ts`, for example
+  `showcaseEnabled` and `isShowcaseEnabled()`. The reader returns true only for the value `true`.
+
+## 3. Decisions
+
+| Topic | Decision |
+| --- | --- |
+| Flag | `typedSearchEnabled` in `config.json`, read by `isTypedSearchEnabled()`. Absent, or any value other than `true`, keeps the existing provider. |
+| What the flag gates in DT-4512 | Nothing. DT-4512 adds the reader and tests both states of it. Each later UI ticket uses the reader for the page that it moves. |
+| Client | One method, `DataSet.searchTyped`, that posts a typed request to `/api/search`. |
+| A 404 from the endpoint | For a scope with a target, the client returns a "not found" result and does not throw. Section 4.2 gives the rule and the reason. |
+| The dataset page | `DatasetStatistics` keeps its Elasticsearch request. DT-4518 moves it, and then shows "not found" for the "not found" result. The contract (section 3) gives this page change to DT-4512, so the contract needs a correction in consent (section 7, question 2). |
+| Shared mocks | The fixtures of consent, copied without a change, with the consent commit that they come from. |
+| Contract test | Checks written by hand for the shape of each fixture. No schema library. |
+
+## 4. The slices
+
+Each slice is one pull request to `develop`, from its own branch. No slice has more than 400
+changed lines, except slice 3.
+
+| # | Slice | Files | Lines (estimate) | Needs first |
+| --- | --- | --- | --- | --- |
+| 1 | The migration flag | `src/libs/config.ts`, `public/config-example.json`, `test/libs/config.spec.ts` | 70 | — |
+| 2 | The types and the client method | `src/types/typedSearch.ts` (new), `src/libs/ajax/DataSet.ts`, `test/libs/ajax/DataSet.spec.ts` | 300 | — |
+| 3 | The fixtures | `test/fixtures/typed-search/` (new) | 2,150 | — |
+| 4 | The mock helper and the contract test | `test/fixtures/typed-search/` (TypeScript files), one spec | 250 | 2 and 3 |
+| 5 | No sort on the Dataset Submitter column | `src/components/data_library/columns/submissionColumns.tsx`, its spec | 20 | — |
+
+### 4.1 Slice 1: the flag
+
+- Add `typedSearchEnabled?: boolean` to `ConfigType`, an exported `isTypedSearchEnabled()`, and
+  `Config.isTypedSearchEnabled()`, as `showcaseEnabled` has.
+- Add `"typedSearchEnabled": false` to `public/config-example.json`.
+- Tests: the reader returns true for `true` only (`false`, `"true"`, `1` and an absent key give
+  false).
+- The deployed `config.json` of each environment comes from another repository. A later ticket
+  sets the flag there; without the key the flag is off.
+
+### 4.2 Slice 2: the types and the client
+
+Types, in `src/types/typedSearch.ts`:
+
+- `TypedSearchRequest`: `view`, `assetType`, `scope`, `search`, `filters`, `facets`, `sort`, `page`
+  and `projection`, as section 2 of the contract defines them. The scope is a union of the six
+  scopes of the contract (`library`, `ownedByMe`, `dacIds`, `studyId`, `datasetIds` and
+  `datasetIdentifiers`). Each member of the union gives the keys of the other scopes the type
+  `never`, so that a request with two scopes does not compile; a union without this accepts it.
+- `TypedSearchResponse`: for the `datasets`, `studies` and `assets` views, `view`, `total`, `page`,
+  `results` and an optional `facets` (a list of `value` and `count` for each key). For the `counts`
+  view, `view` and the named totals.
+- Rows: the type of a row is a parameter of the response type, with a default of
+  `Record<string, unknown>`. DT-4512 does not define the row type of each projection. The UI
+  ticket that reads a projection defines its row type from the examples document of the view.
+- Filter, facet and sort keys are `string`. The server registry owns the keys.
+
+Client, in `src/libs/ajax/DataSet.ts`:
+
+```ts
+searchTyped: async <TRow = Record<string, unknown>>(
+  request: TypedSearchRequest,
+  options: { signal?: AbortSignal } = {},
+): Promise<TypedSearchResult<TRow>>
+```
+
+```ts
+type TypedSearchResult<TRow> =
+  | { found: true, response: TypedSearchResponse<TRow> }
+  | { found: false, message: string }
+```
+
+- The method posts to `` `${await Config.getApiUrl()}/api/search` `` with `Config.authOpts()`, as
+  the two methods of today do. The BFF proxy passes each path under `/duos-api/`, so the server of
+  duos-ui needs no change.
+- A 404 means that a target of the scope (a DAC, a study, a dataset) does not exist or that the
+  user cannot see it; the two have the same body (contract, section 9). A page shows this as "not
+  found", not as a failure. The method names 404 in `callerHandledStatuses`, so that the fetch
+  adapter leaves the report to the method, and returns `{ found: false, message }` with the
+  message of the body.
+- A 404 is "not found" only if both of these hold. Otherwise the method reports the error
+  (`reportError`) and throws, as `ShowcaseCatalog.ts` does for a 403 that is not a role refusal:
+  - the scope has a target (`dacIds`, `studyId`, `datasetIds` or `datasetIdentifiers`). The
+    `library` and `ownedByMe` scopes have no target, so the contract gives them no 404;
+  - the body is a consent error body with `code` 404.
+
+  A 404 without that body comes from a server that has no `POST /api/search`: the flag is on
+  before consent has the endpoint, or after a rollback of consent. This must be a failure that
+  the monitoring sees, not an empty page.
+- A 429 is also in `callerHandledStatuses`. The method throws for it, and the error then carries
+  `retryAfterSeconds` from the `Retry-After` header, which the fetch adapter adds only for a
+  status that the caller handles. The 429 has no body (contract, section 9).
+- Each other error status (400, 401, 403, 413, 500, 504) throws, as the methods of today do. The
+  caller reads the message with `extractError`.
+- Tests: the URL, the body and the options; the `signal`; a 404 with the consent body on a target
+  scope gives `{ found: false, message }`; a 404 on the `library` scope, and a 404 without the
+  consent body, are reported and throw; a 429 throws with `retryAfterSeconds`; another failure
+  throws; a consent error body (`{ message, code }`) reaches the caller.
+
+### 4.3 Slice 3: the fixtures
+
+- Copy the fixtures of consent, `src/test/resources/fixtures/typed-search/`, to
+  `test/fixtures/typed-search/`: the `README.md` and the folders `datasets/`, `studies/`,
+  `assets/` and `counts/` (95 files, 2,132 lines at consent commit `62fcbb7d4`). Each file is one
+  example: a user, a request, and a response with its status.
+- Do not copy `registry/` and `self-test/`. The README of consent says that they are not fixtures:
+  they serve the request checks of the consent tests.
+- Add a `SOURCE.md` with the consent commit and the command that compares the copy with that
+  commit. A change to a fixture starts in consent; duos-ui copies it again.
+- This pull request is larger than 400 lines. It has no new content: the consent pull requests
+  that added or changed these files (#3350, #3353 to #3360, #3380, #3386 and #3389) reviewed and
+  merged each one, and the description of the pull request says so.
+
+### 4.4 Slice 4: the mock helper and the contract test
+
+- A helper module in `test/fixtures/typed-search/` loads a fixture by its path and gives a spec its
+  request and its response. It also gives a mock of `DataSet.searchTyped` that answers a request
+  with the response of the fixture, so that a UI ticket tests a page against the examples of the
+  contract. The helper gives the request of a 200 or a 404 fixture as a `TypedSearchRequest`, and
+  the request of each other fixture as `unknown`.
+- The 400 fixtures (the `errors/` folders) hold requests that break the contract on purpose: two
+  scope keys, or a field that the view does not accept. They are not typed requests, and the test
+  does not check their shape.
+- The contract test runs for each fixture file:
+  - for a 200 or a 404, the request is a `TypedSearchRequest`: a known view, exactly one scope,
+    and only the fields that the view accepts;
+  - `DataSet.searchTyped` sends the request without a change. A request of an error fixture goes
+    in through a cast in the test;
+  - for a 200, the method returns the body, and the body has the shape of its view (`total`,
+    `page`, `results`, and each facet as a list of `value` and `count`; or the totals of the
+    `counts` view);
+  - for a 404, the method returns `{ found: false, message }`;
+  - for each other status, the method throws, and the error carries the message of the fixture.
+- The test fails for a fixture file that it cannot classify, so a new file of consent is not
+  skipped in silence.
+
+### 4.5 Slice 5: the Dataset Submitter column
+
+- The Dataset Submitter column of the Submissions page has a sort today. The grid sends the sort to
+  the server with the field name `datasetSubmitter`, which Elasticsearch does not have, and the
+  contract has no sort key for it (`typed-search-datasets-registry.md`).
+- Set `sortable: false` on the column, as the Dataset Custodian column has.
+- This slice changes what a user sees, so it needs the sign-off of the product owner.
+
+## 5. Not in DT-4512
+
+- A page that sends a typed request. The tickets that DT-4512 blocks do this: DT-3850, DT-3853,
+  DT-4517, DT-4518, DT-4519, DT-4520, DT-4521 and DT-4522.
+- The row type of each projection, and the map from the filters, the brands and the sorts of the
+  library to the typed keys (DT-3850).
+- The removal of the Elasticsearch types and methods.
+- The value of the flag in each environment.
+
+## 6. Security
+
+No direct security impact. DT-4512 adds a client method, test fixtures and a flag that is off by
+default. No page calls the typed endpoint yet, and the server applies the access rules. The request
+has no field for a user, a role or a visibility rule (contract, sections 1 and 3).
+
+## 7. Questions for the team
+
+1. **The flag.** Is one flag for all pages correct, or does each page need its own flag, so that
+   the pages can change one at a time in production?
+2. **The 404.** Is a "not found" result from the client better than an error that each page must
+   inspect? The contract (section 3) says that DT-4512 maps the 404 of the dataset page to "not
+   found". This plan gives the page change to DT-4518, which moves that page. If the team
+   agrees, a consent pull request corrects that sentence of the contract.
+3. **Row types.** Is it correct that DT-4512 leaves the row type of each projection to the UI
+   ticket that reads it?
+4. **The fixtures.** Is a copy with a recorded commit sufficient, or must a check in CI compare the
+   copy with consent?
+5. **The contract test.** Are the shape checks of section 4.4 sufficient, without a schema library?
