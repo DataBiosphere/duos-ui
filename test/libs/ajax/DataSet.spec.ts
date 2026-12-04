@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Config } from 'src/libs/config'
-import { fetchDelete, fetchGet, fetchMultipart, fetchPost } from 'src/libs/ajax/fetchAdapter'
+import { fetchDelete, fetchGet, fetchMultipart, fetchPost, reportError } from 'src/libs/ajax/fetchAdapter'
 import { DataSet } from 'src/libs/ajax/DataSet'
 import { extractConsentError, extractError } from 'src/utils/ErrorUtils'
+import type { TypedSearchRequest } from 'src/types/typedSearch'
 
 vi.mock('src/libs/config', () => ({
   Config: {
@@ -17,6 +18,7 @@ vi.mock('src/libs/ajax/fetchAdapter', () => ({
   fetchPost: vi.fn(),
   fetchDelete: vi.fn(),
   fetchMultipart: vi.fn(),
+  reportError: vi.fn(),
 }))
 
 vi.mock('src/utils/FileDownload', () => ({
@@ -222,6 +224,117 @@ describe('DataSet', () => {
       )
       expect(extractConsentError(error)).toEqual(consentError)
       expect(extractError(error)).toBe('Search index unavailable')
+    })
+  })
+
+  describe('searchTyped', () => {
+    const url = 'https://duos.example.org/api/search'
+    const handled = { callerHandledStatuses: [404, 429] }
+    const libraryRequest: TypedSearchRequest = { view: 'datasets', scope: { library: null }, page: { offset: 0, limit: 25 } }
+    const studyRequest: TypedSearchRequest = { view: 'datasets', scope: { studyId: 42 } }
+    const notFoundBody = { message: 'Study not found', code: 404 }
+
+    /** The error that the fetch adapter throws for a response with an error status. */
+    const responseError = (status: number, data: object = {}, extra: object = {}) =>
+      Object.assign(new Error(`Request failed with status ${status}`), { response: { status, data, ...extra } })
+
+    const rejection = (request: TypedSearchRequest) => DataSet.searchTyped(request).then(
+      () => { throw new Error('expected rejection') },
+      (error: unknown) => error,
+    )
+
+    it('posts the request and returns the response', async () => {
+      const response = { view: 'datasets', total: 1, page: { offset: 0, limit: 25 }, results: [{ datasetId: 10 }] }
+      vi.mocked(fetchPost).mockResolvedValue({ data: response })
+
+      const result = await DataSet.searchTyped<{ datasetId: number }>(libraryRequest)
+
+      expect(fetchPost).toHaveBeenCalledWith(url, libraryRequest, { ...headers, ...handled })
+      expect(result).toEqual({ found: true, response })
+    })
+
+    it('passes the signal to the fetch', async () => {
+      vi.mocked(fetchPost).mockResolvedValue({ data: { view: 'counts', totals: { studies: 1, datasets: 2 } } })
+      const signal = AbortSignal.timeout(5000)
+
+      await DataSet.searchTyped({ view: 'counts', scope: { ownedByMe: true } }, { signal })
+
+      expect(fetchPost).toHaveBeenCalledWith(url, expect.anything(), { ...headers, signal, ...handled })
+    })
+
+    it.each<[string, TypedSearchRequest]>([
+      ['dacIds', { view: 'datasets', scope: { dacIds: [1] } }],
+      ['studyId', studyRequest],
+      ['datasetIds', { view: 'datasets', scope: { datasetIds: [10, 11] } }],
+      ['datasetIdentifiers', { view: 'datasets', scope: { datasetIdentifiers: ['DUOS-000123'] } }],
+    ])('returns "not found" for the 404 of consent on the %s scope', async (_scope, request) => {
+      vi.mocked(fetchPost).mockRejectedValueOnce(responseError(404, notFoundBody))
+
+      expect(await DataSet.searchTyped(request)).toEqual({ found: false, message: 'Study not found' })
+      expect(reportError).not.toHaveBeenCalled()
+    })
+
+    it.each<[string, TypedSearchRequest]>([
+      ['library', libraryRequest],
+      ['ownedByMe', { view: 'studies', scope: { ownedByMe: true } }],
+    ])('reports and throws a 404 on the %s scope, which has no target', async (_scope, request) => {
+      const error = responseError(404, notFoundBody)
+      vi.mocked(fetchPost).mockRejectedValueOnce(error)
+
+      expect(await rejection(request)).toBe(error)
+      expect(reportError).toHaveBeenCalledWith(url, 404)
+    })
+
+    it.each([
+      ['no body', {}],
+      ['a body of another server', { error: 'Not Found' }],
+      ['another code', { message: 'Study not found', code: 400 }],
+      ['no message', { code: 404 }],
+      ['the body of consent for a path without a resource', { message: 'Unable to find requested path: /api/search', code: 404 }],
+    ])('reports and throws a 404 with %s: the server has no typed search', async (_name, data) => {
+      const error = responseError(404, data)
+      vi.mocked(fetchPost).mockRejectedValueOnce(error)
+
+      expect(await rejection(studyRequest)).toBe(error)
+      expect(reportError).toHaveBeenCalledWith(url, 404)
+    })
+
+    it('throws without a report when the caller cancelled the request', async () => {
+      const controller = new AbortController()
+      controller.abort()
+      const error = responseError(404)
+      vi.mocked(fetchPost).mockRejectedValueOnce(error)
+
+      const thrown = await DataSet.searchTyped(studyRequest, { signal: controller.signal }).catch((e: unknown) => e)
+
+      expect(thrown).toBe(error)
+      expect(reportError).not.toHaveBeenCalled()
+    })
+
+    it('throws a 429 with the seconds to wait, without a report', async () => {
+      vi.mocked(fetchPost).mockRejectedValueOnce(responseError(429, {}, { retryAfterSeconds: 7 }))
+
+      const error = await rejection(studyRequest) as { response: { retryAfterSeconds: number } }
+
+      expect(error.response.retryAfterSeconds).toBe(7)
+      expect(reportError).not.toHaveBeenCalled()
+    })
+
+    it('throws another failure with the message of consent, which the adapter reported', async () => {
+      const body = { message: 'Unknown filter key: dataTyp', code: 400 }
+      vi.mocked(fetchPost).mockRejectedValueOnce(Object.assign(new Error(body.message), { response: { status: 400, data: body } }))
+
+      const error = await rejection(studyRequest)
+
+      expect(extractError(error)).toBe('Unknown filter key: dataTyp')
+      expect(reportError).not.toHaveBeenCalled()
+    })
+
+    it('propagates a failure without a response', async () => {
+      vi.mocked(fetchPost).mockRejectedValueOnce(new Error('network failure'))
+
+      await expect(DataSet.searchTyped(studyRequest)).rejects.toThrow('network failure')
+      expect(reportError).not.toHaveBeenCalled()
     })
   })
 
