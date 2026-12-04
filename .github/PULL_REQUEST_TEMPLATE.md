@@ -9,6 +9,7 @@ Delete this section if the PR does not change `src/showcases/` or `src/images/sh
 - [ ] The program owner approved the copy, claims and logos in this PR
 - [ ] All content is cleared for public disclosure (`hidden` is not a privacy control)
 - [ ] Preview link or screenshots:
+- [ ] A new showcase's entry is `hidden`; a PR that sets `live` links a manual health check run on `develop` that checked the identifiers
 - [ ] The showcase health check passed, or each failure is explained here:
 
 ----
