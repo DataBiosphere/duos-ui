@@ -232,7 +232,8 @@ describe('DataSet', () => {
     const handled = { callerHandledStatuses: [404, 429] }
     const libraryRequest: TypedSearchRequest = { view: 'datasets', scope: { library: null }, page: { offset: 0, limit: 25 } }
     const studyRequest: TypedSearchRequest = { view: 'datasets', scope: { studyId: 42 } }
-    const notFoundBody = { message: 'Study not found', code: 404 }
+    // The message of the contract examples of consent for the 404 of a target: `Not found: <scope key>`.
+    const notFoundBody = { message: 'Not found: studyId', code: 404 }
 
     /** The error that the fetch adapter throws for a response with an error status. */
     const responseError = (status: number, data: object = {}, extra: object = {}) =>
@@ -267,10 +268,11 @@ describe('DataSet', () => {
       ['studyId', studyRequest],
       ['datasetIds', { view: 'datasets', scope: { datasetIds: [10, 11] } }],
       ['datasetIdentifiers', { view: 'datasets', scope: { datasetIdentifiers: ['DUOS-000123'] } }],
-    ])('returns "not found" for the 404 of consent on the %s scope', async (_scope, request) => {
-      vi.mocked(fetchPost).mockRejectedValueOnce(responseError(404, notFoundBody))
+    ])('returns "not found" for the 404 of consent on the %s scope', async (scope, request) => {
+      const message = `Not found: ${scope}`
+      vi.mocked(fetchPost).mockRejectedValueOnce(responseError(404, { message, code: 404 }))
 
-      expect(await DataSet.searchTyped(request)).toEqual({ found: false, message: 'Study not found' })
+      expect(await DataSet.searchTyped(request)).toEqual({ found: false, message })
       expect(reportError).not.toHaveBeenCalled()
     })
 
@@ -288,7 +290,7 @@ describe('DataSet', () => {
     it.each([
       ['no body', {}],
       ['a body of another server', { error: 'Not Found' }],
-      ['another code', { message: 'Study not found', code: 400 }],
+      ['another code', { message: 'Not found: studyId', code: 400 }],
       ['no message', { code: 404 }],
       ['the body of consent for a path without a resource', { message: 'Unable to find requested path: /api/search', code: 404 }],
     ])('reports and throws a 404 with %s: the server has no typed search', async (_name, data) => {
