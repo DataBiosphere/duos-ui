@@ -4,8 +4,9 @@ Ticket: [DT-4512](https://broadworkbench.atlassian.net/browse/DT-4512) (backlog 
 [DT-4500](https://broadworkbench.atlassian.net/browse/DT-4500), "Retire Elasticsearch: move DUOS
 search to PostgreSQL").
 
-**Status: proposal (2026-12-03), corrected on 2026-12-04.** Slices 1, 2 and 3 are in review.
-Section 7 lists the questions for the team; they are still open.
+**Status: proposal (2026-12-03), corrected on 2026-12-04 and 2026-12-07.** Slices 1, 2, 3 and 6
+are merged (#4209). Slices 4 and 5 remain; sections 4.4 and 4.5 take in the review of the merged
+slices. Section 7 lists the questions for the team; they are still open.
 
 ## 1. Purpose
 
@@ -59,8 +60,8 @@ changed lines, except slice 3.
 | 1 | The migration flag | `src/libs/config.ts`, `public/config-example.json`, `test/libs/config.spec.ts` | 70 | — |
 | 2 | The types and the client method | `src/types/typedSearch.ts` (new), `src/libs/ajax/DataSet.ts`, `test/libs/ajax/DataSet.spec.ts` | 300 | — |
 | 3 | The fixtures | `test/fixtures/typed-search/` (new) | 2,150 | — |
-| 4 | The mock helper and the contract test | `test/fixtures/typed-search/` (TypeScript files), one spec | 250 | 2 and 3 |
-| 5 | No sort on the Dataset Submitter column | `src/components/data_library/columns/submissionColumns.tsx`, its spec | 20 | — |
+| 4 | The mock helper and the contract test | `test/fixtures/typed-search/` (TypeScript files and `SOURCE.md`), one spec | 300 | 2 and 3 (merged) |
+| 5 | No sort on the Dataset Submitter column | `src/components/data_library/columns/submissionColumns.tsx`, a new spec | 40 | — |
 | 6 | The correction of the 404 rule in this plan | `docs/plans/typed-search-client-plan.md` | 50 | — |
 
 ### 4.1 Slice 1: the flag
@@ -78,10 +79,13 @@ changed lines, except slice 3.
 Types, in `src/types/typedSearch.ts`:
 
 - `TypedSearchRequest`: `view`, `assetType`, `scope`, `search`, `filters`, `facets`, `sort`, `page`
-  and `projection`, as section 2 of the contract defines them. The scope is a union of the six
+  and `projection`, as section 2 of the contract defines them. The scope is one of the six
   scopes of the contract (`library`, `ownedByMe`, `dacIds`, `studyId`, `datasetIds` and
   `datasetIdentifiers`). Each member of the union gives the keys of the other scopes the type
   `never`, so that a request with two scopes does not compile; a union without this accepts it.
+  Each view has its own member, with the scopes and the fields that the view accepts: `studies`
+  takes `library`, `ownedByMe` or `studyId`; `assets` and `counts` take `library` or `ownedByMe`;
+  `assets` needs `assetType`; `counts` has no `facets`, `sort`, `page` or `projection`.
 - `TypedSearchResponse`: for the `datasets`, `studies` and `assets` views, `view`, `total`, `page`,
   `results` and an optional `facets` (a list of `value` and `count` for each key). For the `counts`
   view, `view` and the named totals.
@@ -162,34 +166,73 @@ type TypedSearchResult<TRow> =
 ### 4.4 Slice 4: the mock helper and the contract test
 
 - A helper module in `test/fixtures/typed-search/` loads a fixture by its path and gives a spec its
-  request and its response. It also gives a mock of `DataSet.searchTyped` that answers a request
-  with the response of the fixture, so that a UI ticket tests a page against the examples of the
-  contract. The helper gives the request of a 200, a 403 or a 404 fixture as a `TypedSearchRequest`,
-  and the request of a 400 fixture as `unknown`.
-- The 400 fixtures hold requests that break the contract on purpose: two scope keys, or a field
-  that the view does not accept. They are not typed requests, and the test does not check their
-  shape. The 403 fixtures are valid typed requests: the server refuses them for the role of the
-  user, not for their shape.
+  request and its response. It also gives a mock of `DataSet.searchTyped` that answers with the
+  response of one fixture, so that a UI ticket tests a page against the examples of the contract.
+  The helper gives the request of a 200, a 403 or a 404 fixture as a `TypedSearchRequest`, and the
+  request of a 400 fixture as `unknown`.
+- The mock answers as the method does: the body of a 200 as `{ found: true, response }`, a 404 as
+  `{ found: false, message }`, and a 400 or a 403 as a rejection with the error that the fetch
+  adapter throws: an `Error` whose `message` is the message of the body, with `response.status`
+  and `response.data`. `extractError` reads that `message`. If
+  the `signal` of the call is aborted, the mock rejects, as the method does (section 4.2).
+- The mock gives the message of the fixture, `Not found: <scope key>` for a 404, not a message
+  that a spec makes up. A review of slice 2 asked for the specs to use the messages of the
+  contract (#4210).
+- The fixtures at the commit of `SOURCE.md` have four statuses: 200 (54 files), 400 (25), 403 (3)
+  and 404 (12). The 400 fixtures hold requests that break the contract on purpose. They are not
+  typed requests, and the test does not check their shape. The 403 fixtures are valid typed
+  requests: the server refuses them for the role of the user, not for their shape.
 - The contract test runs for each fixture file:
-  - for a 200, a 403 or a 404, the request is a `TypedSearchRequest`: a known view, exactly one
-    scope, and only the fields that the view accepts;
+  - for a 200, a 403 or a 404, the request has the shape of `TypedSearchRequest` as slice 2 has
+    it. The cross-review of slice 2, before its pull request, restricted that type by view, and
+    the check follows it:
+    - a known view, and exactly one scope, which the view accepts: each scope for `datasets`;
+      `library`, `ownedByMe` or `studyId` for `studies`; `library` or `ownedByMe` for `assets`
+      and `counts`;
+    - the value of the scope has its type: `ownedByMe` is `true`, `studyId` is a number,
+      `dacIds` and `datasetIds` are lists of numbers, and `datasetIdentifiers` is a list of
+      strings;
+    - only the fields that the view accepts: `assetType` with `assets`, where it is required, and
+      no `facets`, `sort`, `page` or `projection` with `counts`;
+    - the values of a filter are all strings or all booleans, or the filter is a range.
+  - the check rejects the ten 400 fixtures that break these rules: `assets/errors/dac-scope`,
+    `assets/errors/no-asset-type`, `counts/errors/asset-type`, `counts/errors/facets`,
+    `counts/errors/page`, `counts/errors/study-scope`, `datasets/errors/asset-type-on-datasets`,
+    `datasets/errors/two-scope-keys`, `studies/errors/asset-type-on-studies` and
+    `studies/errors/dac-scope`. The other 15 break rules that only the server knows (the keys of the
+    registry, the limits, the projections of a role), and the check accepts them;
   - `DataSet.searchTyped` sends the request without a change. A request of a 400 fixture goes in
     through a cast in the test;
-  - for a 200, the method returns the body, and the body has the shape of its view (`total`,
-    `page`, `results`, and each facet as a list of `value` and `count`; or the totals of the
-    `counts` view);
-  - for a 404, the method returns `{ found: false, message }`;
-  - for each other status, the method throws, and the error carries the message of the fixture.
-- The test fails for a fixture file that it cannot classify, so a new file of consent is not
-  skipped in silence.
+  - for a 200, the method returns the body, and the body has the shape of its view: `total`,
+    `page`, `results`, and each facet as a list of `value` and `count`; or, for `counts`, exactly
+    the ten totals of `AssetType`, each a number;
+  - for a 404, the method returns `{ found: false, message }` with the message of the fixture. If a
+    new copy of the fixtures has a 404 that the method does not treat as "not found" (a scope
+    without a target, a `code` that is not 404, a message that is not a string, or a message that
+    starts with `Unable to find requested path:`), this test fails. Another wording, for example
+    `Study 999 not found`, still passes: the client accepts it, which is the open point of section
+    7, question 2 (the review of slice 2, #4210);
+  - for a 400 or a 403, the method throws, and the error carries the message of the fixture.
+- The test fails for a fixture file that it cannot classify, or for a status that is not one of
+  the four, so a new file of consent is not skipped in silence.
+- `SOURCE.md` says today that no test of duos-ui reads the fixtures. This slice changes that
+  sentence to name the contract test and the helper.
+- The review of slice 3 asked for smaller pull requests (#4211). This slice stays under 400
+  changed lines. If it does not, the helper and the contract test go in two pull requests, the
+  helper first.
 
 ### 4.5 Slice 5: the Dataset Submitter column
 
 - The Dataset Submitter column of the Submissions page has a sort today. The grid sends the sort to
   the server with the field name `datasetSubmitter`, which Elasticsearch does not have, and the
-  contract has no sort key for it (`typed-search-datasets-registry.md`).
+  contract has no sort key for it. The registry of consent (`typed-search-datasets-registry.md`,
+  section 1) already says that duos-ui turns sorting off on that column in DT-4512.
 - Set `sortable: false` on the column, as the Dataset Custodian column has.
-- This slice changes what a user sees, so it needs the sign-off of the product owner.
+- No spec tests the columns of the Submissions page today: the spec of `DatasetSubmissions` mocks
+  them. This slice adds `test/components/data_library/columns/submissionColumns.spec.tsx`, which
+  checks that the Dataset Submitter and Dataset Custodian columns have no sort.
+- This slice changes what a user sees, so it needs the sign-off of the product owner. The sign-off
+  is not given yet.
 
 ### 4.6 Slice 6: the correction of the 404 rule
 
@@ -207,6 +250,9 @@ type TypedSearchResult<TRow> =
   library to the typed keys (DT-3850).
 - The removal of the Elasticsearch types and methods.
 - The value of the flag in each environment.
+- A consent test that fixes the message of a target 404. The review of slice 2 asked for one
+  (#4210); it belongs to the consent ticket that adds `POST /api/search`, and its form depends on
+  the answer to section 7, question 2.
 
 ## 6. Security
 
