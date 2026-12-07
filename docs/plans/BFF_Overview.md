@@ -342,7 +342,10 @@ checks and the rollback are in the Consent repository:
 
 - **Two tables, not one.** The role has `SELECT`, `INSERT`, `UPDATE` and
   `DELETE` on `user_sessions`, and `SELECT`, `INSERT` and `UPDATE` on
-  `user_session_audit`. The audit grants are required: the audit triggers run
+  `user_session_audit`. Those are its only table privileges, but not the
+  whole grant set: it also needs `CONNECT` on the `consent` database and
+  `USAGE` on the `consent` schema, without which no table in that schema
+  resolves whatever the table grants say. The audit grants are required: the audit triggers run
   with the caller's rights, and `stampAuditRecord` in
   `server/src/auth/logout.ts` updates `end_reason` directly. Without them
   sign-in fails, and the logout stamp fails silently because that update is
@@ -355,8 +358,12 @@ checks and the rollback are in the Consent repository:
   schema. On the Cloud SQL instances the tables are in the `consent` schema,
   which the `consent` role finds through the default `"$user"` entry and
   `duos_bff` does not. The runbook sets `search_path = consent, pg_temp` on
-  the role rather than schema-qualifying the SQL, so local, CI and BEE
-  databases (tables in `public`) keep working unchanged.
+  the role rather than schema-qualifying the SQL. Unqualified names keep
+  working wherever the BFF signs in as the role that owns the tables,
+  whichever schema holds them: the local Consent stack in `DEVNOTES.md`
+  (the `consent` schema, found through `"$user"` as in the deployed
+  environments), the bundled local database and CI (the default schema),
+  and BEEs.
 - **A new table the BFF needs is now a deployment step.** A query against any
   other table fails with `permission denied` in dev, staging and prod until
   the grant is added there (runbook, Maintenance). It still succeeds locally,
