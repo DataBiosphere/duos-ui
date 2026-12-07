@@ -8,7 +8,7 @@
   text-decoration: underline !important;
 }
 
-/* A handoff that a production-data preview turns off: text, not a link (S3.2). */
+/* A handoff that a layout-only preview turns off: text, not a link (S3.2). */
 .showcase-link--unavailable,
 .showcase-link--unavailable:hover {
   color: var(--showcase-muted-text, #637381);
