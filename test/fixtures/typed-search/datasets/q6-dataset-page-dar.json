@@ -1,0 +1,15 @@
+{
+  "example": "Q6 1.3, the dataset page, a Researcher with a submitted DAR on dataset 105",
+  "source": "docs/plans/typed-search-examples-open-questions.md#13-dataset-ids",
+  "user": { "roles": ["RESEARCHER"], "relation": "submitted a DAR on dataset 105 while study 42 was public" },
+  "request": {
+    "view": "datasets",
+    "scope": {"datasetIdentifiers": ["DUOS-000105"]},
+    "projection": "detail"
+  },
+  "response": {
+    "status": 404,
+    "body": { "message": "Not found: datasetIdentifiers", "code": 404 },
+    "serverCheck": "study 42 is not public, and the submitted DAR grant covers the dataUse projection only"
+  }
+}

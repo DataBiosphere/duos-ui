@@ -4,8 +4,8 @@ Ticket: [DT-4512](https://broadworkbench.atlassian.net/browse/DT-4512) (backlog 
 [DT-4500](https://broadworkbench.atlassian.net/browse/DT-4500), "Retire Elasticsearch: move DUOS
 search to PostgreSQL").
 
-**Status: proposal (2026-12-03).** This document asks the team to confirm the plan before the code
-slices start. Section 7 lists the questions for the team.
+**Status: proposal (2026-12-03), corrected on 2026-12-04.** Slices 1, 2 and 3 are in review.
+Section 7 lists the questions for the team; they are still open.
 
 ## 1. Purpose
 
@@ -61,6 +61,7 @@ changed lines, except slice 3.
 | 3 | The fixtures | `test/fixtures/typed-search/` (new) | 2,150 | — |
 | 4 | The mock helper and the contract test | `test/fixtures/typed-search/` (TypeScript files), one spec | 250 | 2 and 3 |
 | 5 | No sort on the Dataset Submitter column | `src/components/data_library/columns/submissionColumns.tsx`, its spec | 20 | — |
+| 6 | The correction of the 404 rule in this plan | `docs/plans/typed-search-client-plan.md` | 50 | — |
 
 ### 4.1 Slice 1: the flag
 
@@ -112,24 +113,37 @@ type TypedSearchResult<TRow> =
   found", not as a failure. The method names 404 in `callerHandledStatuses`, so that the fetch
   adapter leaves the report to the method, and returns `{ found: false, message }` with the
   message of the body.
-- A 404 is "not found" only if both of these hold. Otherwise the method reports the error
+- A 404 is "not found" only if all three of these hold. Otherwise the method reports the error
   (`reportError`) and throws, as `ShowcaseCatalog.ts` does for a 403 that is not a role refusal:
   - the scope has a target (`dacIds`, `studyId`, `datasetIds` or `datasetIdentifiers`). The
     `library` and `ownedByMe` scopes have no target, so the contract gives them no 404;
-  - the body is a consent error body with `code` 404.
+  - the body is a consent error body with `code` 404 and a `message`;
+  - the `message` does not start with `Unable to find requested path:`.
 
-  A 404 without that body comes from a server that has no `POST /api/search`: the flag is on
-  before consent has the endpoint, or after a rollback of consent. This must be a failure that
-  the monitoring sees, not an empty page.
+  A server that has no `POST /api/search` also answers 404: the flag is on before consent has the
+  endpoint, or after a rollback of consent. This must be a failure that the monitoring sees, not
+  an empty page. The body does not show the difference, because consent answers a path that it
+  does not have with the same body shape (`NotFoundExceptionMapper` and `JsonErrorHandler` in
+  consent):
+
+  ```json
+  { "message": "Unable to find requested path: /api/search", "code": 404 }
+  ```
+
+  So the method reads the start of the message. Section 7, question 2, asks whether the contract
+  must fix a message for the 404 of a target instead.
+- If the caller aborted the request (`signal`), the method throws the error that it caught and
+  does not report it, even when that error is a 404.
 - A 429 is also in `callerHandledStatuses`. The method throws for it, and the error then carries
   `retryAfterSeconds` from the `Retry-After` header, which the fetch adapter adds only for a
   status that the caller handles. The 429 has no body (contract, section 9).
 - Each other error status (400, 401, 403, 413, 500, 504) throws, as the methods of today do. The
   caller reads the message with `extractError`.
 - Tests: the URL, the body and the options; the `signal`; a 404 with the consent body on a target
-  scope gives `{ found: false, message }`; a 404 on the `library` scope, and a 404 without the
-  consent body, are reported and throw; a 429 throws with `retryAfterSeconds`; another failure
-  throws; a consent error body (`{ message, code }`) reaches the caller.
+  scope gives `{ found: false, message }`; a 404 on the `library` scope, a 404 without the consent
+  body, and a 404 with the message of a path that consent does not have, are reported and throw; a
+  404 after an abort throws and is not reported; a 429 throws with `retryAfterSeconds`; another
+  failure throws; a consent error body (`{ message, code }`) reaches the caller.
 
 ### 4.3 Slice 3: the fixtures
 
@@ -177,6 +191,14 @@ type TypedSearchResult<TRow> =
 - Set `sortable: false` on the column, as the Dataset Custodian column has.
 - This slice changes what a user sees, so it needs the sign-off of the product owner.
 
+### 4.6 Slice 6: the correction of the 404 rule
+
+- The first version of section 4.2 said that a 404 without the consent error body comes from a
+  server that has no `POST /api/search`. The review of slice 2 found that this is wrong: consent
+  answers a path that it does not have with the consent error body.
+- This slice corrects section 4.2 to the rule that slice 2 has, and adds the open point to
+  section 7, question 2. It changes this document only.
+
 ## 5. Not in DT-4512
 
 - A page that sends a typed request. The tickets that DT-4512 blocks do this: DT-3850, DT-3853,
@@ -200,6 +222,15 @@ has no field for a user, a role or a visibility rule (contract, sections 1 and 3
    inspect? The contract (section 3) says that DT-4512 maps the 404 of the dataset page to "not
    found". This plan gives the page change to DT-4518, which moves that page. If the team
    agrees, a consent pull request corrects that sentence of the contract.
+
+   A second point: the client now excludes one known message (section 4.2). If consent changes the
+   words of that message, a server without the endpoint gives "not found" in silence for a scope
+   with a target. The alternative is that the contract fixes the message of a target 404, for
+   example a message that starts with `Not found: ` as the fixtures have, and that the client
+   accepts only that message. Then a change of the words gives a reported error. Today the contract
+   (section 9) fixes no message for a 404, and the README of the fixtures says that the messages are
+   examples, so this needs a consent pull request before consent adds the endpoint, a change to the
+   client, and a new copy of the fixtures. Does the team want it?
 3. **Row types.** Is it correct that DT-4512 leaves the row type of each projection to the UI
    ticket that reads it?
 4. **The fixtures.** Is a copy with a recorded commit sufficient, or must a check in CI compare the

@@ -44,8 +44,8 @@ export function bannerSource(bannersUrl: unknown): string | undefined {
 
 /**
  * Return the legacy showcase lookup as a path-scoped source. showcaseApiUrl can
- * name another environment's Consent (content previews read production), so
- * only its anonymous /showcase/ routes are admitted, not the whole API.
+ * name another environment's Consent, so only its anonymous /showcase/ routes
+ * are admitted, not the whole API.
  */
 export function showcaseSource(showcaseApiUrl: unknown): string | undefined {
   const origin = configuredOrigin(showcaseApiUrl)

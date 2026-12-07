@@ -95,7 +95,7 @@ describe('DatasetCard action', () => {
     expect(link).toHaveAccessibleDescription('Example Cohort')
   })
 
-  it('shows the request as text, not a link, in a production-data preview', () => {
+  it('shows the request as text, not a link, in a layout-only preview', () => {
     renderCard(controlled, { enabled: false })
     expect(within(card()).queryByRole('link')).toBeNull()
     expect(card()).toHaveTextContent(REQUEST_ACCESS_LABEL)

@@ -11,7 +11,7 @@ type ShowcaseLinkProps = {
   'aria-describedby'?: string
 }
 
-/** Read after a handoff that a production-data preview turns off (S3.2). Provisional copy. */
+/** Read after a handoff that a layout-only preview turns off (S3.2). Provisional copy. */
 export const UNAVAILABLE_IN_PREVIEW_TEXT = 'not available in this preview'
 
 /**

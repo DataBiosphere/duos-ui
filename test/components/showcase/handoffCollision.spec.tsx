@@ -10,7 +10,7 @@ import type { DatasetSummaryInput, RegistryEntry, ShowcasePartialInput } from 's
  * across environments"). `DUOS-` identifiers come from a sequence in each environment, so one
  * identifier can name different datasets in production and dev. A registry config lists
  * production identifiers, so outside production its page makes no lookup and links no dataset,
- * even when `config.json` says `showcaseHandoffsEnabled: true` (DT-4565).
+ * even when the lookup and the signed-in pages read the same Consent.
  *
  * This runs the real config.json reader, `loadShowcase` and page; only the index, the lookup and the
  * session are stand-ins.
@@ -56,9 +56,6 @@ const renderWith = async (env: 'dev' | 'prod', origin: string) => {
       apiUrl: origin,
       bffEnabled: false,
       showcaseEnabled: true,
-      showcaseApiUrl: origin,
-      // As the server derives it: the lookup reads this environment's own Consent.
-      showcaseHandoffsEnabled: true,
     }),
   }))
   const { lookupShowcaseDatasets } = await import('src/libs/ajax/ShowcaseCatalog')
@@ -89,7 +86,7 @@ describe(`one identifier, ${IDENTIFIER}, in two environments`, () => {
     vi.unstubAllGlobals()
   })
 
-  it('in dev, makes no lookup and links no dataset, though the binding flag is on', async () => {
+  it('in dev, makes no lookup and links no dataset for a registry entry', async () => {
     const lookup = await renderWith('dev', DEV)
     expect(lookup).not.toHaveBeenCalled()
     expect(screen.queryByRole('article')).not.toBeInTheDocument()

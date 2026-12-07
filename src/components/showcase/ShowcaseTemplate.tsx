@@ -77,10 +77,6 @@ export interface ShowcaseTemplateProps {
   clock?: Clock
 }
 
-/** Provisional copy (S3.2): why search, dataset and request links don't open in a preview. */
-export const PREVIEW_NOTICE = 'This is a content preview with production data. Search, dataset details and access requests are '
-  + 'turned off here, because a production dataset ID can name a different dataset in this environment.'
-
 export const ShowcaseTemplate = ({ entry, config, handoffs, lookupsEnabled, registry = sectionRegistry, clock = systemClock }: ShowcaseTemplateProps) => {
   const lookups = useShowcaseLookups(config, Object.keys(registry) as SectionKey[], lookupsEnabled)
   const sections = visibleSections(config, registry)
@@ -113,7 +109,6 @@ export const ShowcaseTemplate = ({ entry, config, handoffs, lookupsEnabled, regi
             <ShowcaseClockContext.Provider value={clock}>
               {masthead.map(renderSection)}
               <main className="showcase-template__main">
-                {!handoffs.enabled && <p className="showcase-template__preview-notice" role="note">{PREVIEW_NOTICE}</p>}
                 {!hasHero && (
                   <h1 id={SHOWCASE_MAIN_HEADING_ID} className="showcase-template__title" tabIndex={-1}>{entry.title}</h1>
                 )}

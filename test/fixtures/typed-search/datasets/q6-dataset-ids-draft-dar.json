@@ -1,0 +1,11 @@
+{
+  "example": "Q6 1.3, dataset ids, a Researcher with a draft DAR on dataset 105",
+  "source": "docs/plans/typed-search-examples-open-questions.md#13-dataset-ids",
+  "user": { "roles": ["RESEARCHER"], "relation": "saved a draft DAR on dataset 105, which the draft endpoint accepts for any dataset id" },
+  "request": { "view": "datasets", "scope": {"datasetIds": [101, 105]}, "page": {"offset": 0, "limit": 10000} },
+  "response": {
+    "status": 404,
+    "body": { "message": "Not found: datasetIds", "code": 404 },
+    "serverCheck": "a draft DAR gives no grant, and study 42 is not public"
+  }
+}

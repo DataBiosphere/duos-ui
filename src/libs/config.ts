@@ -14,7 +14,7 @@ interface ConfigType {
   bffEnabled?: boolean
   showcaseApiUrl?: string
   showcaseEnabled?: boolean
-  showcaseHandoffsEnabled?: boolean
+  typedSearchEnabled?: boolean
 }
 
 let configPromise: Promise<ConfigType> | null = null
@@ -71,16 +71,12 @@ class ConfigClass {
     return getProject()
   }
 
-  async getShowcaseApiUrl(): Promise<string> {
-    return getShowcaseApiUrl()
-  }
-
   async isShowcaseEnabled(): Promise<boolean> {
     return isShowcaseEnabled()
   }
 
-  async isShowcaseHandoffsEnabled(): Promise<boolean> {
-    return isShowcaseHandoffsEnabled()
+  async isTypedSearchEnabled(): Promise<boolean> {
+    return isTypedSearchEnabled()
   }
 
   async getTag(): Promise<string> {
@@ -160,15 +156,6 @@ export const getBannersUrl = async (): Promise<string> => {
   return config.bannersUrl ?? ''
 }
 
-/**
- * The Consent origin for legacy-mode showcase lookups, or '' when none is
- * configured. Independent of apiUrl: content previews read production.
- */
-export const getShowcaseApiUrl = async (): Promise<string> => {
-  const config = await loadConfig()
-  return config.showcaseApiUrl ?? ''
-}
-
 export const getBardApiUrl = async (): Promise<string> => { // Mixpanel
   const config = await loadConfig()
   return config.bardApiUrl
@@ -205,39 +192,13 @@ export const isShowcaseEnabled = async (): Promise<boolean> => {
 }
 
 /**
- * The showcase environment binding (DT-4354). `true` says the showcase lookup reads this
- * environment's own catalog, so a showcase may hand visitors off to this environment's search,
- * dataset and request pages. The server derives it from the lookup and API URLs
- * (server/src/config.ts), so a content preview that reads production gets `false`: its
- * production `DUOS-` identifiers can name other datasets here. Absent or any other value keeps
- * every handoff off.
- *
- * Legacy mode also checks the URLs here (DT-4358): `pnpm start` serves `public/config.json` as it
- * is, with no server to derive the value, so a file copied from a deployed environment can say
- * `true` while `showcaseApiUrl` points at production. The handoffs open only when the file says
- * `true` and `showcaseApiUrl` has the `apiUrl` origin, the server's own rule. In BFF mode the
- * lookup origin is a server setting the browser can't see, so the served value stands. That value
- * is derived only when the Fastify server serves the file (`start:server` or a deployment); a raw
- * file with `bffEnabled: true` under `pnpm start` is not checked, and BFF routes don't exist there.
+ * The typed search migration flag (DT-4512). A page that has moved to the typed search endpoint
+ * (`POST /api/search`) uses it only when config.json sets `typedSearchEnabled` to `true`; absent
+ * or any other value keeps the existing search provider.
  */
-export const isShowcaseHandoffsEnabled = async (): Promise<boolean> => {
+export const isTypedSearchEnabled = async (): Promise<boolean> => {
   const config = await loadConfig()
-  if (config.showcaseHandoffsEnabled !== true) return false
-  if (config.bffEnabled === true) return true
-  const lookup = httpOrigin(config.showcaseApiUrl)
-  return lookup !== undefined && lookup === httpOrigin(config.apiUrl)
-}
-
-/** The http(s) origin of a configured URL, or undefined for anything else (server/src/config.ts). */
-const httpOrigin = (value: unknown): string | undefined => {
-  if (typeof value !== 'string') return undefined
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : undefined
-  }
-  catch {
-    return undefined
-  }
+  return config.typedSearchEnabled === true
 }
 
 /**

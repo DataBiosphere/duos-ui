@@ -226,10 +226,7 @@ async function anonymousMetricsRoute(app: FastifyInstance): Promise<void> {
   })
 }
 
-/**
- * Showcase catalog lookups. A dedicated upstream lets content previews read
- * production while the authenticated API stays on its own environment.
- */
+/** The anonymous showcase lookup; the client now calls the authenticated /api route instead. */
 async function showcaseLookupRoute(app: FastifyInstance): Promise<void> {
   const proxySecret = consentProxySecretFromEnv()
   if (!proxySecret) {

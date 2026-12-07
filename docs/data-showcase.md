@@ -264,7 +264,7 @@ Add an entry to `entries` in `src/showcases/registry.json`:
 | ----- | ---- |
 | `key` | See the key rules below. The route comes from the key; there is no `route` field. |
 | `title` | The display title. Not empty. You can change it at any time. |
-| `status` | `live` or `hidden`. In production a `hidden` entry renders the not-found page; local, dev and staging render it as a preview (Step 6). Start with `hidden`. Change it to `live` when the program owner clears the launch. |
+| `status` | `live` or `hidden`. In production a `hidden` entry renders the not-found page; local, dev and staging render it as a preview (Step 6). A new showcase merges `hidden`, and a later PR sets it `live` (Step 8). |
 | `flagship` | Exactly one entry is the flagship, served at `/data` only. Every other entry is `false`. |
 | `order` | A whole number, 0 or more. Use 0 for the first entry, then one higher than the current highest. CI does not check that it is unique; the reviewer does. |
 
@@ -301,8 +301,8 @@ deployments.
 A preview shows the showcase's layout only: its copy, logos, links, tools and workspaces, but no
 dataset shelves and no study or dataset counts. The config lists production `DUOS-` identifiers,
 and the same identifier can name a different dataset in another environment, so outside production
-the page makes no catalog lookup (DT-4565). DT-4567 adds the check of a new showcase's identifiers
-against production before it goes live.
+the page makes no catalog lookup (DT-4565). The identifiers are checked against production after
+the PR merges, before the showcase goes live (Step 8).
 
 1. Keep the entry `"status": "hidden"`. Local, dev and staging render a hidden entry; production
    shows the not-found page.
@@ -324,8 +324,7 @@ against production before it goes live.
 
 The page leaves out the dataset shelves and the hero's study and dataset counts, and the links to
 search, dataset and request pages show as text. Links to other websites still open, so you can
-check them. Until DT-4567, the page also shows a notice that still says "content preview with
-production data", though the page reads no production data.
+check them.
 
 Attach screenshots of the preview to the PR. Keep `status` `"hidden"` until the program owner clears
 the launch; the content must be cleared in each case (Step 1).
@@ -343,25 +342,16 @@ request gets a 401 and DUOS returns you to the home page. Re-run consent's
 
 1. In consent, start the local stack, run `scripts/seed-showcase-fixture.sh` and then
    `scripts/index-es.sh`. The first adds DUOS-990001 to DUOS-990005 to the local database; see
-   "Data Showcase fixture" in consent's DEVNOTES.md. Add this block to the rendered
-   `config/consent.yaml`, and restart the `consent` container. A dotted
-   `showcase.publicLookupEnabled` key is ignored. Rendering the chart configs again replaces this
-   file, so add the block again afterwards.
-
-   ```yaml
-   showcase:
-     publicLookupEnabled: true
-   ```
-2. In `public/config.json`, set `env` to `local`, `bffEnabled` to `false`, `showcaseEnabled` and
-   `showcaseHandoffsEnabled` to `true`, and both `apiUrl` and `showcaseApiUrl` to the local Consent:
+   "Data Showcase fixture" in consent's DEVNOTES.md.
+2. In `public/config.json`, set `env` to `local`, `bffEnabled` to `false`, `showcaseEnabled` to
+   `true`, and `apiUrl` to the local Consent:
 
    ```sh
-   jq '.env = "local" | .bffEnabled = false | .showcaseEnabled = true | .showcaseHandoffsEnabled = true | .apiUrl = "https://local.dsde-dev.broadinstitute.org:27443" | .showcaseApiUrl = .apiUrl' public/config.json > config.tmp && mv config.tmp public/config.json
+   jq '.env = "local" | .bffEnabled = false | .showcaseEnabled = true | .apiUrl = "https://local.dsde-dev.broadinstitute.org:27443"' public/config.json > config.tmp && mv config.tmp public/config.json
    ```
 
-   `pnpm start` has no server to derive `showcaseHandoffsEnabled`, so the file must say `true`. The
-   browser still opens the handoffs only because both URLs name the same Consent, so the lookup and
-   the signed-in pages read the same database.
+   The `request-flow-fixture` entry lists your local database's datasets, so unlike a registry
+   entry it makes lookups and opens its handoffs outside production.
 3. Start the app with the synthetic showcases: `DUOS_E2E_SHOWCASES=true pnpm start`. This variable
    swaps the real index for `test/e2e/showcase/index.ts`. No deployed build sets it.
 4. Open `/showcase/request-flow-fixture` and sign in. "Latest data releases" shows DUOS-990001
@@ -406,6 +396,28 @@ current index. If another showcase PR merges first, update your branch.
 
 ---
 
+## Step 8: Go live
+
+A PR runs its own code, so its health check gets no production credential and checks links only.
+The identifiers of a new showcase are checked after it merges, while it is still `hidden`:
+
+1. Merge the showcase PR with the entry `"status": "hidden"`.
+2. In the Actions tab, run "Showcase health check" on `develop`, with `lookup_url` empty. It looks up
+   every identifier and pin, `hidden` showcases included, in production Consent. If the
+   `SHOWCASE_HEALTH_LOOKUP_URL` repository variable names another Consent, the run checks links
+   only. A green run whose
+   job summary says the identifiers "were not checked" checked links only; it does not count.
+3. If the run reports an unavailable identifier or pin in the showcase, fix the config in a new PR
+   and run the check again.
+4. When the run reports no problem in the showcase and the program owner clears the launch, open a
+   PR that changes only the entry's `status` to `"live"`. Link the passing run in that PR.
+
+A PR that adds or changes identifiers or pins in a showcase that is already `live` goes public when
+it merges. Run the check as in item 2 right after it merges, and fix or revert at once if it reports
+a problem; until then the page leaves out an unavailable record.
+
+---
+
 ## Health check
 
 [![Showcase health check](https://github.com/DataBiosphere/duos-ui/actions/workflows/showcase-health.yml/badge.svg?event=schedule)](https://github.com/DataBiosphere/duos-ui/actions/workflows/showcase-health.yml?query=event%3Aschedule)
@@ -420,6 +432,14 @@ in the `SHOWCASE_HEALTH_SERVICE_ACCOUNT` repository variable. Only scheduled and
 `develop` against production Consent get its token. Every other run checks links only and says so;
 a scheduled run also warns when the variable is not set or `SHOWCASE_HEALTH_LOOKUP_URL` is not
 production.
+
+The account is `duos-showcase-health@broad-dsde-prod.iam.gserviceaccount.com`. Its Workload
+Identity binding was granted by hand in the Cloud Console, not through `terraform-ap-deployments`:
+that repository's `can_impersonate_service_accounts` trusts every ref of the repository, and this
+binding must trust only `develop`. It grants `roles/iam.workloadIdentityUser` to
+`principal://iam.googleapis.com/projects/1038484894585/locations/global/workloadIdentityPools/github-wi-pool/subject/repo:DataBiosphere/duos-ui:ref:refs/heads/develop`.
+Don't widen it to the repository: a PR can edit the workflow, and every run requests
+`id-token: write`.
 
 | When | Checks | Fails when |
 | ---- | ------ | ---------- |
@@ -511,6 +531,7 @@ Add a partner with the key `example-partner` to an index that already has the fl
 7. Run the checks in Step 7.
 8. Open the PR, fill in the showcase section of the PR template, and ask the program owner to
    approve.
+9. After it merges, check the identifiers and set the entry `live` as in Step 8.
 
 The synthetic showcases in `test/e2e/showcase/index.ts` are a second example that passes every rule.
 Only `DUOS_E2E_SHOWCASES=true` compiles them in (`pnpm run build:e2e`, or a local `pnpm start` for
@@ -556,18 +577,24 @@ A showcase PR is ready to merge when both roles approve. The PR template has a s
 ### Preview
 
 - [ ] The page renders at `/showcase/<key>` (or `/data`) with `showcaseEnabled: true` and `env: local`
-- [ ] The page shows the content preview notice, with no dataset shelves and no study or dataset counts (a preview shows layout only)
+- [ ] The page shows no dataset shelves and no study or dataset counts (a preview shows layout only)
 - [ ] Logos, colors and copy match what the program owner supplied
 - [ ] Each link to another website opens the correct page
 - [ ] The page works with a keyboard and at phone, tablet and desktop widths
 - [ ] An unknown key shows the not-found page
-- [ ] `status` in the PR is the value that must ship
+- [ ] A new showcase's entry is `"status": "hidden"`
 
 ### Pull request
 
 - [ ] The showcase section of the PR template is complete
 - [ ] The program owner approved in the PR
 - [ ] No `public/config.json` change is in the PR
+
+### After merge (not part of the showcase PR)
+
+- [ ] A manual health check run on `develop` checked the identifiers (its summary has no "were not checked" note) and reports no unavailable identifier or pin in the showcase
+- [ ] The PR that sets `status` to `"live"` changes nothing else, and links that run
+- [ ] For a change to the identifiers of a `live` showcase, a manual run right after merge checked them
 
 ---
 

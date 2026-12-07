@@ -1,10 +1,28 @@
 import { Config } from 'src/libs/config'
 import { fileDownload } from 'src/utils/FileDownload'
-import { fetchDelete, fetchGet, fetchMultipart, fetchPost } from 'src/libs/ajax/fetchAdapter'
+import { fetchDelete, fetchGet, fetchMultipart, fetchPost, reportError } from 'src/libs/ajax/fetchAdapter'
 import { Dataset, DatasetTerm } from 'src/types/model'
 import { DatasetRegistrationSchemaV1, Study } from 'src/pages/data_submission/v2/v2-models'
 import { Study as StudyApi } from 'src/libs/ajax/Study'
 import { ElasticsearchQuery, ElasticsearchResponse } from 'src/types/elastic'
+import type { TypedSearchRequest, TypedSearchResponse, TypedSearchResult, TypedSearchScope } from 'src/types/typedSearch'
+
+/**
+ * The error statuses of the typed search that the fetch adapter leaves to `searchTyped`: a 404 can
+ * be the answer "not found", and a 429 (the rate limit) is for the caller to wait on.
+ */
+const TYPED_SEARCH_HANDLED_STATUSES: readonly number[] = [404, 429]
+
+/**
+ * The start of consent's 404 message for a path that no resource has (`NotFoundExceptionMapper`).
+ * This 404 has the same body shape as the 404 for a target, so only the message tells them apart.
+ */
+const UNMATCHED_PATH_MESSAGE = 'Unable to find requested path:'
+
+/** The `library` and `ownedByMe` scopes name no DAC, study or dataset, so they have no 404. */
+const scopeHasTarget = (scope: TypedSearchScope): boolean =>
+  scope.dacIds !== undefined || scope.studyId !== undefined
+  || scope.datasetIds !== undefined || scope.datasetIdentifiers !== undefined
 
 export const DataSet = {
   /**
@@ -61,6 +79,42 @@ export const DataSet = {
     const url = `${await Config.getApiUrl()}/api/dataset/search/index/v2`
     const res = await fetchPost<ElasticsearchResponse>(url, query, Config.authOpts())
     return res.data
+  },
+
+  /**
+   * Search with consent's typed search endpoint (DT-4512). A 404 for the target of the scope gives
+   * `{ found: false, message }`; each other failure throws, and a 429 then carries
+   * `response.retryAfterSeconds`.
+   * @param request The typed search request
+   * @param options Additional fetch options (e.g. `{ signal }` to support cancellation)
+   * @returns Promise resolving to the response, or to "not found"
+   */
+  searchTyped: async <TRow = Record<string, unknown>>(
+    request: TypedSearchRequest,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<TypedSearchResult<TRow>> => {
+    const url = `${await Config.getApiUrl()}/api/search`
+    const config = { ...Config.authOpts(), ...options, callerHandledStatuses: TYPED_SEARCH_HANDLED_STATUSES }
+    try {
+      const res = await fetchPost<TypedSearchResponse<TRow>>(url, request, config)
+      return { found: true, response: res.data }
+    }
+    catch (error) {
+      // A caller's cancellation is not a failure of the search.
+      if (options.signal?.aborted) throw error
+      const response = (error as { response?: { status?: number, data?: { message?: unknown, code?: unknown } } } | null)?.response
+      if (response?.status === 404) {
+        const message = response.data?.message
+        const isConsentBody = response.data?.code === 404 && typeof message === 'string'
+        if (isConsentBody && scopeHasTarget(request.scope) && !message.startsWith(UNMATCHED_PATH_MESSAGE)) {
+          return { found: false, message }
+        }
+        // The adapter left the report to this method. A 404 that is not consent's answer for a
+        // target means that the server has no typed search endpoint: a failure, not an empty page.
+        void reportError(url, 404)
+      }
+      throw error
+    }
   },
 
   /**
