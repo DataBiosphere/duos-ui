@@ -14,6 +14,7 @@ interface ConfigType {
   bffEnabled?: boolean
   showcaseApiUrl?: string
   showcaseEnabled?: boolean
+  typedSearchEnabled?: boolean
 }
 
 let configPromise: Promise<ConfigType> | null = null
@@ -72,6 +73,10 @@ class ConfigClass {
 
   async isShowcaseEnabled(): Promise<boolean> {
     return isShowcaseEnabled()
+  }
+
+  async isTypedSearchEnabled(): Promise<boolean> {
+    return isTypedSearchEnabled()
   }
 
   async getTag(): Promise<string> {
@@ -184,6 +189,16 @@ export const isBffEnabled = async (): Promise<boolean> => {
 export const isShowcaseEnabled = async (): Promise<boolean> => {
   const config = await loadConfig()
   return config.showcaseEnabled === true
+}
+
+/**
+ * The typed search migration flag (DT-4512). A page that has moved to the typed search endpoint
+ * (`POST /api/search`) uses it only when config.json sets `typedSearchEnabled` to `true`; absent
+ * or any other value keeps the existing search provider.
+ */
+export const isTypedSearchEnabled = async (): Promise<boolean> => {
+  const config = await loadConfig()
+  return config.typedSearchEnabled === true
 }
 
 /**

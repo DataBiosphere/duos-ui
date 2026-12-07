@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, afterAll, vi } from 'vitest'
-import { Config, getEnv, getApiUrl, getBannersUrl, getBardApiUrl, getEcmApiUrl, getECMUrl, getHash, getProject, getTag, getTdrApiUrl, getTerraUrl, getUpstreamApiUrl, isBffEnabled, isShowcaseEnabled, isShowcaseHiddenPreviewEnabled, Token, authOpts, jsonBody, multiPartOpts, textPlain } from 'src/libs/config'
+import { Config, getEnv, getApiUrl, getBannersUrl, getBardApiUrl, getEcmApiUrl, getECMUrl, getHash, getProject, getTag, getTdrApiUrl, getTerraUrl, getUpstreamApiUrl, isBffEnabled, isShowcaseEnabled, isShowcaseHiddenPreviewEnabled, isTypedSearchEnabled, Token, authOpts, jsonBody, multiPartOpts, textPlain } from 'src/libs/config'
 import { Storage } from 'src/libs/storage'
 
 const mockConfig = {
@@ -59,6 +59,7 @@ describe('Config', () => {
       // bffEnabled is absent from mockConfig — the fail-safe default is false
       ['isBffEnabled', false],
       ['isShowcaseEnabled', false],
+      ['isTypedSearchEnabled', false],
     ] as const)('should get %s', async (method, expected) => {
       // oxlint-disable-next-line @typescript-eslint/no-explicit-any
       expect(await (Config[method] as any)()).toBe(expected)
@@ -82,6 +83,8 @@ describe('Config', () => {
       ['isBffEnabled', isBffEnabled, false],
       // showcaseEnabled is absent from mockConfig: the showcase pages stay off
       ['isShowcaseEnabled', isShowcaseEnabled, false],
+      // typedSearchEnabled is absent from mockConfig: every page keeps the existing search provider
+      ['isTypedSearchEnabled', isTypedSearchEnabled, false],
       // env is 'test' in mockConfig, which is not a non-production preview environment
       ['isShowcaseHiddenPreviewEnabled', isShowcaseHiddenPreviewEnabled, false],
     ] as const)('%s should return correct value', async (_name, fn, expected) => {
@@ -158,6 +161,22 @@ describe('Config', () => {
       const freshConfig = await import('src/libs/config')
       expect(await freshConfig.isShowcaseEnabled()).toBe(expected)
       expect(await freshConfig.Config.isShowcaseEnabled()).toBe(expected)
+    })
+  })
+
+  describe('isTypedSearchEnabled', () => {
+    it.each([
+      [true, true],
+      [false, false],
+      ['true', false],
+      [1, false],
+      [null, false],
+    ])('returns %j as %j, so only a boolean true turns the typed search on', async (typedSearchEnabled, expected) => {
+      vi.resetModules()
+      stubConfigFetch({ ...mockConfig, typedSearchEnabled })
+      const freshConfig = await import('src/libs/config')
+      expect(await freshConfig.isTypedSearchEnabled()).toBe(expected)
+      expect(await freshConfig.Config.isTypedSearchEnabled()).toBe(expected)
     })
   })
 
