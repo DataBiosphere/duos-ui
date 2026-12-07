@@ -1,0 +1,16 @@
+{
+  "example": "Q13, a DAC that does not exist",
+  "source": "docs/plans/typed-search-examples-open-questions.md#3-q13-a-target-that-the-user-cannot-read",
+  "user": { "roles": ["CHAIRPERSON"], "chairDacIds": [3], "relation": "chair of DAC 3; DAC 999 does not exist" },
+  "request": {
+    "view": "datasets",
+    "projection": "dacTable",
+    "page": { "offset": 0, "limit": 10000 },
+    "scope": { "dacIds": [3, 999] }
+  },
+  "response": {
+    "status": 404,
+    "body": { "message": "Not found: dacIds", "code": 404 },
+    "serverCheck": "DAC 999 does not exist: the same status and body as a DAC of another user"
+  }
+}
