@@ -27,6 +27,9 @@ export const makeSubmissionColumns = (
     field: 'datasetSubmitter',
     headerName: 'Dataset Submitter',
     width: 160,
+    // The grid sorts on the server by this field. The search has no datasetSubmitter field, and the
+    // typed search contract has no sort key for the submitter.
+    sortable: false,
     valueGetter: (_value: unknown, row: Record<string, unknown>) =>
       (row.createUserDisplayName as string) || '',
   },
