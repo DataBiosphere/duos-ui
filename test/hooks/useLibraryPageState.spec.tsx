@@ -7,6 +7,7 @@ import { EMPTY_FILTERS } from 'src/components/data_library/filterRegistry'
 import { useLibraryData, useLibraryMetadata } from 'src/hooks/useLibraryData'
 import { useLibraryTabCounts, useOptionCorpus } from 'src/hooks/useLibraryTabCounts'
 import { useLibraryUrlState } from 'src/hooks/useLibraryUrlState'
+import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 
 vi.mock('src/hooks/useLibraryData')
 vi.mock('src/hooks/useLibraryTabCounts')
@@ -545,5 +546,77 @@ describe('useLibraryPageState — full-corpus filter options', () => {
     rerender()
 
     expect(result.current.availableFilters.workspacePlatform.map(o => o.value)).toEqual(['AnVIL', 'Terra'])
+  })
+})
+
+describe('useLibraryPageState — the sort from the URL', () => {
+  const setupSort = (tab: AssetType, sortField: string, sortOrder: string) => {
+    vi.mocked(useLibraryUrlState).mockReturnValue([
+      { library: 'duos', tab, filters: EMPTY_FILTERS, query: '', page: 0, pageSize: 25, hideFilters: false, sortField, sortOrder },
+      updateUrlState,
+    ] as unknown as ReturnType<typeof useLibraryUrlState>)
+  }
+  const searchSort = () => vi.mocked(useLibraryData).mock.calls.at(-1)?.[5]
+
+  it('keeps a sort on a column the grid can sort', () => {
+    setupSort(AssetType.DATASETS, 'datasetName', 'desc')
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+    expect(searchSort()).toEqual({ field: 'datasetName', order: 'desc' })
+    expect(result.current.sortModel).toEqual([{ field: 'datasetName', sort: 'desc' }])
+  })
+
+  it.each([
+    ['a field no column has', 'notAColumn', 'asc'],
+    ['a column the grid cannot sort', 'dataLocation', 'asc'],
+    ['an order that is neither asc nor desc', 'datasetName', 'sideways'],
+  ])('drops a sort on %s, and the grid opens unsorted', (_name, sortField, sortOrder) => {
+    setupSort(AssetType.DATASETS, sortField, sortOrder)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+    expect(searchSort()).toBeUndefined()
+    expect(result.current.sortModel).toEqual([])
+  })
+
+  // The grid goes back to page 0 whenever its sort model changes identity.
+  it('keeps the same sort model when only the page changes', () => {
+    setupSort(AssetType.DATASETS, 'datasetName', 'asc')
+    const { result, rerender } = renderHook(() => useLibraryPageState(libraryConfig))
+    const before = result.current.sortModel
+    vi.mocked(useLibraryUrlState).mockReturnValue([
+      { library: 'duos', tab: AssetType.DATASETS, filters: EMPTY_FILTERS, query: '', page: 1, pageSize: 25, hideFilters: false, sortField: 'datasetName', sortOrder: 'asc' },
+      updateUrlState,
+    ] as unknown as ReturnType<typeof useLibraryUrlState>)
+    rerender()
+    expect(result.current.sortModel).toBe(before)
+  })
+
+  it('drops a sort on another tab\'s column', () => {
+    setupSort(AssetType.DATASETS, 'title', 'asc')
+    renderHook(() => useLibraryPageState(libraryConfig))
+    expect(searchSort()).toBeUndefined()
+  })
+
+  // A link saved before duos-ui#4218 turned off this column's sort (DT-4700).
+  it('drops a sort on the Submissions Dataset Submitter column, which cannot be sorted', () => {
+    setupSort(AssetType.DATASETS, 'datasetSubmitter', 'asc')
+    renderHook(() => useLibraryPageState(libraryConfig, undefined, {
+      [AssetType.DATASETS]: makeSubmissionColumns(vi.fn()),
+    }))
+    expect(searchSort()).toBeUndefined()
+  })
+
+  it('keeps a sort on a column the page adds, when it can be sorted', () => {
+    setupSort(AssetType.DATASETS, 'addedColumn', 'asc')
+    renderHook(() => useLibraryPageState(libraryConfig, undefined, {
+      [AssetType.DATASETS]: [{ field: 'addedColumn' }],
+    }))
+    expect(searchSort()).toEqual({ field: 'addedColumn', order: 'asc' })
+  })
+
+  it('checks a page\'s added columns only on their own tab', () => {
+    setupSort(AssetType.STUDIES, 'addedColumn', 'asc')
+    renderHook(() => useLibraryPageState(libraryConfig, undefined, {
+      [AssetType.DATASETS]: [{ field: 'addedColumn' }],
+    }))
+    expect(searchSort()).toBeUndefined()
   })
 })

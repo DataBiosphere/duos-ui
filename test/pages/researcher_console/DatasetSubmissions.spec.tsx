@@ -24,10 +24,12 @@ vi.mock('src/components/data_library/columns/submissionColumns', () => ({
 
 // Capture handleTabChange passed to LibraryPageShell so we can invoke it in tests
 let capturedHandleTabChange: ((tab: AssetType) => void) | null = null
+let capturedGridColumns: GridColDef[] | undefined
 
 vi.mock('src/components/data_library/LibraryPageShell', () => ({
-  default: ({ header, pageState }: { header: React.ReactNode, pageState: { handleTabChange: (tab: AssetType) => void } }) => {
+  default: ({ header, pageState, gridExtras }: { header: React.ReactNode, pageState: { handleTabChange: (tab: AssetType) => void }, gridExtras?: { extraColumns?: GridColDef[] } }) => {
     capturedHandleTabChange = pageState.handleTabChange
+    capturedGridColumns = gridExtras?.extraColumns
     return <div data-testid="library-shell">{header}</div>
   },
 }))
@@ -134,7 +136,15 @@ describe('DatasetSubmissions', () => {
   // This page's Submitter/Status/Delete columns live on the Datasets tab, so it must land there.
   it('does not ask for a default tab, leaving the hook on Datasets', () => {
     renderComponent()
-    expect(vi.mocked(useLibraryPageState)).toHaveBeenCalledWith(expect.anything())
+    expect(vi.mocked(useLibraryPageState)).toHaveBeenCalledWith(expect.anything(), undefined, expect.anything())
+  })
+
+  // The hook checks a sort from the URL against the grid's columns, so it needs the same ones.
+  it('gives the hook the submission columns it gives the Datasets grid', () => {
+    renderComponent()
+    const extraColumnsByTab = vi.mocked(useLibraryPageState).mock.calls.at(-1)?.[2]
+    expect(capturedGridColumns).toBeDefined()
+    expect(extraColumnsByTab?.[AssetType.DATASETS]).toBe(capturedGridColumns)
   })
 
   it('does not render the Signing Official approval reminder — that is Data Library only', () => {
