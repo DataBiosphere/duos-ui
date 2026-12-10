@@ -1,4 +1,5 @@
 /* oxlint-disable react-refresh/only-export-components */
+import { GridColDef } from '@mui/x-data-grid'
 import React, { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Box } from '@mui/material'
@@ -90,17 +91,23 @@ export default function DatasetSubmissions() {
     showAllControlled: true,
   }), [userOwnershipQuery, user?.userId])
 
-  const pageState = useLibraryPageState(libraryConfig)
+  const handleDeleteClick = useCallback((term: DeleteDialogTerm) => {
+    setDeleteDialog({ open: true, term })
+  }, [])
+
+  // The Datasets tab adds the submission columns; the hook checks a URL sort against them too.
+  const extraColumnsByTab = useMemo<Partial<Record<AssetType, GridColDef[]>>>(
+    () => ({ [AssetType.DATASETS]: makeSubmissionColumns(handleDeleteClick) }),
+    [handleDeleteClick],
+  )
+
+  const pageState = useLibraryPageState(libraryConfig, undefined, extraColumnsByTab)
   const { urlState, handleSearchChange, handleTabChange: pageHandleTabChange } = pageState
 
   const handleTabChange = useCallback((newAssetType: AssetType) => {
     setDeleteDialog({ open: false, term: null })
     pageHandleTabChange(newAssetType)
   }, [pageHandleTabChange])
-
-  const handleDeleteClick = useCallback((term: DeleteDialogTerm) => {
-    setDeleteDialog({ open: true, term })
-  }, [])
 
   const handleDeleteClose = useCallback(() => {
     setDeleteDialog({ open: false, term: null })
@@ -124,11 +131,6 @@ export default function DatasetSubmissions() {
       Notifications.showError({ text: `Error removing dataset '${term.datasetName}'` })
     }
   }, [deleteDialog, libraryConfig, queryClient])
-
-  const extraColumns = useMemo(
-    () => makeSubmissionColumns(handleDeleteClick),
-    [handleDeleteClick],
-  )
 
   const header = (
     <>
@@ -183,7 +185,7 @@ export default function DatasetSubmissions() {
         header={header}
         gridExtras={{
           checkboxSelection: false,
-          extraColumns: urlState.tab === AssetType.DATASETS ? extraColumns : undefined,
+          extraColumns: extraColumnsByTab[urlState.tab],
         }}
       />
       <ConfirmationDialog
