@@ -22,11 +22,14 @@ const getStatusColor = (status: string): 'success' | 'error' | 'default' => {
 
 export const makeSubmissionColumns = (
   onDeleteClick: (term: DatasetTerm) => void,
+  { submitterSortable = true }: { submitterSortable?: boolean } = {},
 ): GridColDef[] => [
   {
     field: 'datasetSubmitter',
     headerName: 'Dataset Submitter',
     width: 160,
+    // The typed search has no sort key for the submitter.
+    sortable: submitterSortable,
     valueGetter: (_value: unknown, row: Record<string, unknown>) =>
       (row.createUserDisplayName as string) || '',
   },
