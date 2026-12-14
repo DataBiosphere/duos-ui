@@ -4,7 +4,7 @@
  * `typed-search-assets-registry.md` in consent), so a filter keeps its name and only its value
  * changes shape. The server adds every visibility rule itself, so nothing here sends one.
  */
-import { DATE_RANGE_BOUNDS, isFilterActive, isInvertedDateRange } from 'src/components/data_library/filterRegistry'
+import { DATE_RANGE_BOUNDS, isFilterActive } from 'src/components/data_library/filterRegistry'
 import { FilterKey, FilterState, LibraryVersionNew, SortState } from 'src/types/library'
 import { ScopeWithoutTarget, TypedSearchFilter, TypedSearchSort } from 'src/types/typedSearch'
 
@@ -53,9 +53,10 @@ export const hasCrossedNumberRange = (filters: FilterState): boolean =>
     return min !== undefined && max !== undefined && min > max
   })
 
+/** The filter of a key isFilterActive accepts, so it is set, and a date range is not inverted. */
 const toTypedFilter = (key: FilterKey, filters: FilterState): TypedSearchFilter | undefined => {
   if (key === 'instantApproval') {
-    return filters.instantApproval === undefined ? undefined : { key, values: [filters.instantApproval] }
+    return { key, values: [filters.instantApproval as boolean] }
   }
   if ((RANGE_KEYS as readonly string[]).includes(key)) {
     const { min, max } = filters[key as RangeKey]
@@ -63,14 +64,12 @@ const toTypedFilter = (key: FilterKey, filters: FilterState): TypedSearchFilter 
     return range(key, min, max)
   }
   if (key in DATE_RANGE_BOUNDS) {
-    if (isInvertedDateRange(key, filters)) return undefined
     const [lower, upper] = DATE_RANGE_BOUNDS[key as DateRangeKey]
     const value = filters[key as DateRangeKey] as Record<string, string | undefined>
     const isoDate = (bound?: string) => (bound && ISO_DATE.test(bound) ? bound : undefined)
     return range(key, isoDate(value[lower]), isoDate(value[upper]))
   }
-  const values = filters[key] as string[]
-  return values.length > 0 ? { key, values } : undefined
+  return { key, values: filters[key] as string[] }
 }
 
 /** Every active filter, whichever tab set it, as the Elasticsearch query combines them today. */
