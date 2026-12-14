@@ -18,6 +18,7 @@ import LibraryDataGrid from 'src/components/data_library/LibraryDataGrid'
 import StudyCardGrid from 'src/components/data_library/StudyCardGrid'
 import TableHeaderSection from 'src/components/TableHeaderSection'
 import SearchBar from 'src/components/SearchBar'
+import { TYPED_SEARCH_MAX_TEXT_LENGTH } from 'src/types/typedSearch'
 
 export const DataLibrary: React.FC = () => {
   const { query } = useParams()
@@ -138,6 +139,7 @@ export const DataLibrary: React.FC = () => {
         handleSearchChange={handleSearchChange}
         initialValue={urlState.query ?? ''}
         style={{ paddingTop: '10px' }}
+        maxLength={TYPED_SEARCH_MAX_TEXT_LENGTH}
       />
     </>
   )
