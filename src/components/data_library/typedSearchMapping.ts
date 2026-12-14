@@ -6,7 +6,7 @@
  */
 import { DATE_RANGE_BOUNDS, isFilterActive, isInvertedDateRange } from 'src/components/data_library/filterRegistry'
 import { FilterKey, FilterState, LibraryVersionNew, SortState } from 'src/types/library'
-import { TypedSearchFilter, TypedSearchScope, TypedSearchSort } from 'src/types/typedSearch'
+import { ScopeWithoutTarget, TypedSearchFilter, TypedSearchSort } from 'src/types/typedSearch'
 
 /** The sort keys of each view (contract section 5); the grid fields use the same names. */
 const SORT_KEYS = {
@@ -19,12 +19,14 @@ type DateRangeKey = keyof typeof DATE_RANGE_BOUNDS
 
 const RANGE_KEYS: readonly RangeKey[] = ['participantCount', 'biospecimenPostMortemInterval']
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
 /**
  * The scope of a library page. The Submissions page lists what the user owns, and the server
  * reads the owner from the session; a branded library sends its key, and the server holds its
  * rules; the full library sends `null`.
  */
-export const toTypedScope = (libraryConfig: LibraryVersionNew): TypedSearchScope => {
+export const toTypedScope = (libraryConfig: LibraryVersionNew): ScopeWithoutTarget => {
   if (libraryConfig.showAllControlled) {
     return { ownedByMe: true }
   }
@@ -64,7 +66,8 @@ const toTypedFilter = (key: FilterKey, filters: FilterState): TypedSearchFilter 
     if (isInvertedDateRange(key, filters)) return undefined
     const [lower, upper] = DATE_RANGE_BOUNDS[key as DateRangeKey]
     const value = filters[key as DateRangeKey] as Record<string, string | undefined>
-    return range(key, value[lower] || undefined, value[upper] || undefined)
+    const isoDate = (bound?: string) => (bound && ISO_DATE.test(bound) ? bound : undefined)
+    return range(key, isoDate(value[lower]), isoDate(value[upper]))
   }
   const values = filters[key] as string[]
   return values.length > 0 ? { key, values } : undefined
@@ -80,5 +83,5 @@ export const toTypedFilters = (filters: FilterState): TypedSearchFilter[] =>
 /** The sort of a grid, or none when the view has no key for its column, which the server refuses. */
 export const toTypedSort = (view: keyof typeof SORT_KEYS, sort?: SortState): TypedSearchSort | undefined =>
   sort && (SORT_KEYS[view] as readonly string[]).includes(sort.field)
-    ? { key: sort.field, order: sort.order }
+    ? { key: sort.field, ...(sort.order === 'asc' || sort.order === 'desc' ? { order: sort.order } : {}) }
     : undefined

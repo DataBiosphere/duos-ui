@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EMPTY_FILTERS } from 'src/components/data_library/filterRegistry'
 import { hasCrossedNumberRange, toTypedFilters, toTypedScope, toTypedSort } from 'src/components/data_library/typedSearchMapping'
 import { getBrandedLibrary } from 'src/libs/libraryVersions'
-import { FilterState, LibraryVersionNew } from 'src/types/library'
+import { FilterState, LibraryVersionNew, SortState } from 'src/types/library'
 
 const library = (overrides: Partial<LibraryVersionNew> = {}): LibraryVersionNew => ({
   key: 'duos',
@@ -100,6 +100,13 @@ describe('toTypedFilters', () => {
     ])
   })
 
+  it('leaves out a date bound that is not YYYY-MM-DD, which the server would refuse', () => {
+    expect(toTypedFilters(withFilters({ publicationPublishedDate: { after: '2024-12' } }))).toEqual([])
+    expect(toTypedFilters(withFilters({ ipFiledDate: { after: '2024-12', before: '2025-01-31' } }))).toEqual([
+      { key: 'ipFiledDate', lte: '2025-01-31' },
+    ])
+  })
+
   it('leaves out a crossed range, which the server would refuse', () => {
     const filters = withFilters({
       participantCount: { min: 500, max: 10 },
@@ -125,6 +132,11 @@ describe('toTypedSort', () => {
   it('sends no sort for a column the view cannot sort', () => {
     expect(toTypedSort('datasets', { field: 'datasetSubmitter', order: 'asc' })).toBeUndefined()
     expect(toTypedSort('studies', { field: 'datasetName', order: 'asc' })).toBeUndefined()
+  })
+
+  it('sends no order that is not asc or desc', () => {
+    const sort = { field: 'datasetName', order: 'up' } as unknown as SortState
+    expect(toTypedSort('datasets', sort)).toEqual({ key: 'datasetName' })
   })
 
   it('sends no sort when the grid has none', () => {
