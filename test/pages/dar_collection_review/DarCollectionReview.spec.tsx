@@ -1,3 +1,4 @@
+import { Config } from 'src/libs/config'
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
@@ -252,6 +253,7 @@ const renderReview = (props = {}) =>
   )
 
 beforeEach(() => {
+  vi.spyOn(Config, 'isTypedSearchEnabled').mockResolvedValue(false)
   vi.clearAllMocks()
   vi.mocked(Collections.getCollectionById).mockResolvedValue(dar)
   vi.mocked(Collections.getCollectionByIdWithElectionHistory).mockResolvedValue(dar)

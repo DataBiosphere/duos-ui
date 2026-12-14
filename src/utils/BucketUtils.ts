@@ -1,6 +1,7 @@
 import { chain, filter, includes, isEmpty, isNil } from 'src/utils/NodashUtil'
 import { Match } from 'src/libs/ajax/Match'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { Config } from 'src/libs/config'
 import { ElasticsearchQuery } from 'src/types/elastic'
 import { processVotesForBucket } from './DarCollectionUtils'
 import { processMatchData } from './VoteUtils'
@@ -10,7 +11,6 @@ import {
   DarCollection,
   DataAccessRequest,
   Dataset,
-  DatasetTerm,
   DataUseSummary,
   DataUseTerm,
   Election,
@@ -20,6 +20,17 @@ import {
 import { Notifications } from 'src/libs/utils'
 import { extractError } from 'src/utils/ErrorUtils'
 import { ControlledAccessType } from 'src/libs/dataUseTranslation'
+
+type BucketDac = Pick<DacTerm, 'dacId' | 'dacName'>
+
+interface DatasetBucketTerm {
+  datasetId: number
+  dacId?: number
+  dac?: BucketDac
+  dataUse?: DataUseSummary
+}
+
+export class TypedDatasetLookupError extends Error {}
 
 export interface Bucket {
   key: string
@@ -32,7 +43,7 @@ export interface Bucket {
   votes: Record<string, VoteGroup>[]
   matchResults: MatchResult[]
   algorithmResult?: AlgorithmResult
-  dacs?: DacTerm[]
+  dacs?: BucketDac[]
 }
 
 interface VoteGroup {
@@ -106,11 +117,11 @@ export const binCollectionToBuckets = async (collection: Pick<DarCollection, 'da
     const datasets: Dataset[] = datasetTermMap.get(key) || []
     const datasetIds = datasets?.map((dataset: Dataset) => dataset.datasetId)
     const dacIds = datasets?.map((dataset: Dataset) => dataset.dacId) || []
-    const dacs: DacTerm[] = terms
-      .filter((term: DatasetTerm) => dacIds.includes(term.dacId))
-      .map((term: DatasetTerm) => term.dac)
-      .filter((dac: DacTerm | undefined) => !isNil(dac))
-      .filter((dac: DacTerm, index: number, self: DacTerm[]) => self.findIndex((d: DacTerm) => d.dacId === dac.dacId) === index)
+    const dacs = terms
+      .filter(term => term.dacId !== undefined && dacIds.includes(term.dacId))
+      .map(term => term.dac)
+      .filter(dac => !isNil(dac))
+      .filter((dac, index, self) => self.findIndex(d => d.dacId === dac.dacId) === index)
 
     const bucket: Bucket = {
       key: '',
@@ -278,33 +289,58 @@ const hasRecordedAbstention = (matchResults: MatchResult[]): boolean =>
  * Helper function to retrieve DatasetTerms for a list of datasets. This is primarily used to get the pre-processed
  * data use information so the UI doesn't have to reprocess it.
  */
-const getDatasetTerms = async (datasets: Dataset[]): Promise<DatasetTerm[]> => {
-  const datasetQuery = DataSet.searchDatasetIndex({
-    from: 0,
-    size: 10000,
-    query: {
-      bool: {
-        must: [
-          {
-            match: {
-              _index: 'dataset',
-            },
-          },
-          {
-            terms: {
-              _id: datasets.map(dataset => dataset.datasetId),
-            },
-          },
-        ],
-      },
-    },
-  } as ElasticsearchQuery)
+// The typed search contract caps datasetIds and page.limit at 10,000 per request.
+const DATASET_ID_BATCH_LIMIT = 10000
+
+const getTypedDatasetTerms = async (datasets: Dataset[]): Promise<DatasetBucketTerm[]> => {
+  const ids = [...new Set(datasets.map(dataset => dataset.datasetId))]
+  const terms: DatasetBucketTerm[] = []
+  for (let offset = 0; offset < ids.length; offset += DATASET_ID_BATCH_LIMIT) {
+    const batch = ids.slice(offset, offset + DATASET_ID_BATCH_LIMIT)
+    const result = await DataSet.searchTyped<DatasetBucketTerm>({
+      view: 'datasets',
+      scope: { datasetIds: batch },
+      projection: 'dataUse',
+      page: { offset: 0, limit: batch.length },
+    })
+    if (!result.found) throw new Error('One or more datasets could not be found')
+    if (result.response.view !== 'datasets') throw new Error('Dataset lookup returned an unexpected view')
+    const returnedIds = new Set(result.response.results.map(term => term.datasetId))
+    if (result.response.results.length !== batch.length || batch.some(id => !returnedIds.has(id))) {
+      throw new Error('Dataset lookup did not return all requested datasets')
+    }
+    terms.push(...result.response.results)
+  }
+  return terms
+}
+
+const getDatasetTerms = async (datasets: Dataset[]): Promise<DatasetBucketTerm[]> => {
+  if (await Config.isTypedSearchEnabled()) {
+    try {
+      return await getTypedDatasetTerms(datasets)
+    }
+    catch (error) {
+      throw new TypedDatasetLookupError(extractError(error))
+    }
+  }
+
   try {
-    return await datasetQuery
+    return await DataSet.searchDatasetIndex({
+      from: 0,
+      size: 10000,
+      query: {
+        bool: {
+          must: [
+            { match: { _index: 'dataset' } },
+            { terms: { _id: datasets.map(dataset => dataset.datasetId) } },
+          ],
+        },
+      },
+    } as ElasticsearchQuery)
   }
   catch (error) {
     const errorMessage = extractError(error)
     Notifications.showError({ text: `Error loading Dataset Term information for datasets: ${errorMessage}` })
+    return []
   }
-  return []
 }

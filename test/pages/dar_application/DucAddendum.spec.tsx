@@ -3,11 +3,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import DucAddendum from 'src/pages/dar_application/DucAddendum'
+import { Config } from 'src/libs/config'
 import type { DatasetTerm, Dataset, DuosUser, StudyTerm, UserTerm } from 'src/types/model'
+import type { TypedSearchResult } from 'src/types/typedSearch'
 
 vi.mock('src/libs/ajax/DataSet', () => ({
   DataSet: {
     searchDatasetIndex: vi.fn(),
+    searchTyped: vi.fn(),
   },
 }))
 
@@ -114,6 +117,7 @@ const renderDucAddendum = async (datasets: Dataset[]) => {
 describe('DucAddendum', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.spyOn(Config, 'isTypedSearchEnabled').mockResolvedValue(false)
   })
 
   it('renders the addendum table with selected datasets', async () => {
@@ -161,5 +165,42 @@ describe('DucAddendum', () => {
     expect(screen.getByText('DUOS-1001')).toBeInTheDocument()
     expect(screen.getByText('Test Dataset 1')).toBeInTheDocument()
     expect(screen.getByText('N/A')).toBeInTheDocument()
+  })
+
+  it('blocks submit when a requested dataset is unavailable through typed search', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    let resolve!: (result: TypedSearchResult) => void
+    const promise = new Promise<TypedSearchResult>((settle) => {
+      resolve = settle
+    })
+    vi.mocked(DataSet.searchTyped).mockReturnValue(promise)
+
+    await renderDucAddendum(mockDatasets)
+
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await act(async () => resolve({ found: false, message: 'Not found: datasetIds' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load all requested datasets')
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('enables submit after the typed lookup returns every requested dataset', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({
+      found: true,
+      response: {
+        view: 'datasets',
+        total: 1,
+        page: { offset: 0, limit: 1 },
+        results: [{ datasetId: 1, dacId: 1, dac: { dacId: 1, dacName: 'DAC 0001' } }],
+      },
+    })
+
+    await renderDucAddendum([mockDatasets[0]])
+
+    expect(screen.getByText('DAC 0001')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
   })
 })

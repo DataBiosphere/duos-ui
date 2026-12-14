@@ -1,12 +1,13 @@
 import React, { Fragment, useCallback, useEffect, useState } from 'react'
 import { Styles } from 'src/libs/theme'
+import { Config } from 'src/libs/config'
 import SimpleTable, { CellData, ColumnHeader, TableStyles } from 'src/components/SimpleTable'
 import 'src/pages/dar_application/dar_application.css'
-import { binCollectionToBuckets, Bucket } from 'src/utils/BucketUtils'
+import { binCollectionToBuckets, Bucket, TypedDatasetLookupError } from 'src/utils/BucketUtils'
 import { flatten, isEmpty } from 'src/utils/NodashUtil'
 import { Notifications } from 'src/libs/utils'
 import { extractError } from 'src/utils/ErrorUtils'
-import { DacTerm, Dataset } from 'src/types/model'
+import { Dataset } from 'src/types/model'
 
 const commonStyles: TableStyles = {
   baseStyle: {
@@ -96,32 +97,45 @@ export interface DucAddendumProps {
 export default function DucAddendum(props: Readonly<DucAddendumProps>) {
   const { datasets, isLoading, save, doSubmit } = props
 
-  const [dacs, setDacs] = useState<DacTerm[]>([])
+  const [dacs, setDacs] = useState<NonNullable<Bucket['dacs']>>([])
   const [buckets, setBuckets] = useState<Bucket[]>([])
+  const [typedSearch, setTypedSearch] = useState<boolean>()
+  const [lookup, setLookup] = useState<{ datasets: Dataset[], ok: boolean }>()
+  const lookupComplete = lookup?.datasets === datasets && lookup.ok
+  const datasetLookupError = lookup?.datasets === datasets && !lookup.ok
+  const submitDisabled = !isEmpty(datasets) && typedSearch !== false && !lookupComplete
   const [ducAddendumTable, setDucAddendumTable] = useState<React.ReactNode[]>([])
 
-  const getBuckets = useCallback(async () => {
-    if (isEmpty(datasets)) {
-      setBuckets([])
-      return
-    }
-    try {
-      const fetchedBuckets = await binCollectionToBuckets({ datasets })
-      setBuckets(fetchedBuckets)
-      setDacs(fetchedBuckets.flatMap(bucket => bucket.dacs ?? []))
-    }
-    catch (error) {
-      const errorMessage = extractError(error)
-      Notifications.showError({ text: 'Error retrieving datasets for addendum table: ' + errorMessage })
+  useEffect(() => {
+    let cancelled = false
+    const request = isEmpty(datasets)
+      ? Promise.resolve<Bucket[]>([])
+      : Config.isTypedSearchEnabled().then((enabled) => {
+          if (cancelled) return []
+          setTypedSearch(enabled)
+          return binCollectionToBuckets({ datasets })
+        })
+    void request.then(
+      (fetchedBuckets) => {
+        if (cancelled) return
+        setLookup({ datasets, ok: true })
+        setBuckets(fetchedBuckets)
+        setDacs(fetchedBuckets.flatMap(bucket => bucket.dacs ?? []))
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        if (error instanceof TypedDatasetLookupError) {
+          setLookup({ datasets, ok: false })
+          return
+        }
+        const errorMessage = extractError(error)
+        Notifications.showError({ text: 'Error retrieving datasets for addendum table: ' + errorMessage })
+      },
+    )
+    return () => {
+      cancelled = true
     }
   }, [datasets])
-
-  useEffect(() => {
-    const init = async () => {
-      await getBuckets()
-    }
-    void init()
-  }, [getBuckets])
 
   const buildDucAddendumTable = useCallback(async () => {
     const getDacName = (dacId: number): string => {
@@ -218,10 +232,12 @@ export default function DucAddendum(props: Readonly<DucAddendumProps>) {
       <h2>Addendum</h2>
       <h3 style={{ marginBottom: '2rem' }}>Please review the datasets you requested grouped by their data use terms below, and click &quot;Submit&quot; below to send your data access request to the DAC(s).</h3>
 
-      <div className="table-container">{ducAddendumTable}</div>
+      {datasetLookupError
+        ? <p role="alert">Unable to load all requested datasets. Review your dataset selection before submitting.</p>
+        : <div className="table-container">{ducAddendumTable}</div>}
 
       <div className="flex flex-row" style={{ justifyContent: 'flex-start', paddingTop: '4rem' }}>
-        <button type="button" id="btn_openSubmitModal" onClick={() => doSubmit()} className="button button-blue" style={{ marginRight: '2rem' }}>Submit</button>
+        <button type="button" id="btn_openSubmitModal" disabled={submitDisabled} onClick={() => doSubmit()} className="button button-blue" style={{ marginRight: '2rem' }}>Submit</button>
         <button type="button" id="btn_save" onClick={() => save()} className="button button-white">Save</button>
       </div>
     </div>

@@ -14,6 +14,8 @@ import {
   Study,
 } from 'src/types/model'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { Config } from 'src/libs/config'
+import typedDarReview from '../fixtures/typed-search/datasets/1.7-dar-review.json'
 
 // ─── Fixture factories ────────────────────────────────────────────────────────
 
@@ -380,10 +382,71 @@ const verifyBucketElectionsAndDatasets = (buckets: Bucket[]) => {
 describe('BucketUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.spyOn(Config, 'isTypedSearchEnabled').mockResolvedValue(false)
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('uses typed data-use summaries and DAC names in DAR and DUC buckets', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    const fixtureRows = typedDarReview.response.body.results
+    const rows = [fixtureRows[0], { ...fixtureRows[1], dacId: 5, dac: { dacId: 5, dacName: 'Second DAC' } }]
+    const datasets = rows.map(row => ({ ...dar_collection.datasets[0], datasetId: row.datasetId, dacId: row.dacId }))
+    const lookup = vi.spyOn(DataSet, 'searchTyped').mockResolvedValue({
+      found: true,
+      response: { ...typedDarReview.response.body, view: 'datasets', results: structuredClone(rows) },
+    })
+    const legacyLookup = vi.spyOn(DataSet, 'searchDatasetIndex')
+
+    const buckets = await binCollectionToBuckets({ datasets })
+
+    expect(lookup).toHaveBeenCalledExactlyOnceWith({
+      view: 'datasets',
+      scope: { datasetIds: [101, 102] },
+      projection: 'dataUse',
+      page: { offset: 0, limit: 2 },
+    })
+    expect(buckets.map(bucket => bucket.dacs?.[0].dacName)).toEqual(['Broad DAC', 'Second DAC'])
+    expect(buckets[0].dataUses?.map(term => term.description)).toEqual([
+      'Health/medical/biomedical research',
+      'Not-for-profit use only',
+    ])
+    expect(legacyLookup).not.toHaveBeenCalled()
+  })
+
+  it('uses bounded typed batches and discards partial results when a batch returns not found', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    const ids = Array.from({ length: 10000 }, (_, index) => index + 1)
+    const datasets = [...ids, 10001].map(datasetId => ({ ...dar_collection.datasets[0], datasetId }))
+    const lookup = vi.spyOn(DataSet, 'searchTyped')
+      .mockResolvedValueOnce({
+        found: true,
+        response: {
+          view: 'datasets',
+          total: ids.length,
+          page: { offset: 0, limit: ids.length },
+          results: ids.map(datasetId => ({ datasetId })),
+        },
+      })
+      .mockResolvedValueOnce({ found: false, message: 'Not found: datasetIds' })
+    const legacyLookup = vi.spyOn(DataSet, 'searchDatasetIndex')
+    await expect(binCollectionToBuckets({ datasets })).rejects.toThrow('One or more datasets could not be found')
+
+    expect(lookup).toHaveBeenNthCalledWith(1, {
+      view: 'datasets',
+      scope: { datasetIds: ids },
+      projection: 'dataUse',
+      page: { offset: 0, limit: 10000 },
+    })
+    expect(lookup).toHaveBeenNthCalledWith(2, {
+      view: 'datasets',
+      scope: { datasetIds: [10001] },
+      projection: 'dataUse',
+      page: { offset: 0, limit: 1 },
+    })
+    expect(legacyLookup).not.toHaveBeenCalled()
   })
 
   it('instantiates a collection into buckets', async () => {

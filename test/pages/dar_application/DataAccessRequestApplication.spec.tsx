@@ -1,3 +1,4 @@
+import { Config } from 'src/libs/config'
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -275,6 +276,7 @@ const uploadTo = async (id: string, fileName: string) => {
 }
 
 beforeEach(() => {
+  vi.spyOn(Config, 'isTypedSearchEnabled').mockResolvedValue(false)
   vi.clearAllMocks()
   setupTestEnvironment()
   mockServices()
