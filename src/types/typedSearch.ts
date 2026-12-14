@@ -26,7 +26,7 @@ type OneScope<Name extends keyof ScopeValues> = {
 export type TypedSearchScope = OneScope<keyof ScopeValues>
 
 /** The scopes without a DAC, study or dataset: the only scopes of the `assets` and `counts` views. */
-type ScopeWithoutTarget = OneScope<'library' | 'ownedByMe'>
+export type ScopeWithoutTarget = OneScope<'library' | 'ownedByMe'>
 
 /**
  * A filter has a list of values ("any of") or a range with one or two ends, not both (section 4).
