@@ -13,6 +13,7 @@ import {
   buildTypedDatasetsRequest,
   fetchTypedDatasetsPage,
   fetchTypedFacetMetadata,
+  typedSearchRetryDelay,
 } from 'src/components/data_library/typedDatasets'
 
 export const LIBRARY_DATA_QUERY_KEY = 'library-data'
@@ -149,6 +150,7 @@ export const useLibraryData = (
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
     retry: 1,
+    retryDelay: typedSearchRetryDelay,
     // Preserve previous rows while new filters/pagination load on the *same*
     // tab to avoid UI flicker. Discard the placeholder on a tab switch instead:
     // TanStack hands back the immediately-preceding query's data regardless of
@@ -184,5 +186,6 @@ export const useLibraryMetadata = (libraryConfig: LibraryVersionNew) => {
       return response.aggregations || {}
     },
     staleTime: 24 * 60 * 60 * 1000, // 24 hours
+    retryDelay: typedSearchRetryDelay,
   })
 }

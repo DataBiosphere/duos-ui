@@ -13,6 +13,7 @@ import {
   TypedSearchFacetValue,
   TypedSearchRequest,
   TypedSearchRowsResponse,
+  TYPED_SEARCH_MAX_TEXT_LENGTH,
 } from 'src/types/typedSearch'
 
 /**
@@ -39,7 +40,7 @@ export const buildTypedDatasetsRequest = (
   return {
     view: 'datasets',
     scope: toTypedScope(libraryConfig),
-    ...(queryTerm.length > 0 && { search: queryTerm }),
+    ...(queryTerm.length > 0 && { search: queryTerm.slice(0, TYPED_SEARCH_MAX_TEXT_LENGTH) }),
     ...(typedFilters.length > 0 && { filters: typedFilters }),
     ...(typedSort && { sort: typedSort }),
     page: { offset: pagination.page * pagination.pageSize, limit: pagination.pageSize },
@@ -81,3 +82,14 @@ export const fetchTypedDatasetsPage = async (request: TypedSearchRequest): Promi
 
 export const fetchTypedFacetMetadata = async (libraryConfig: LibraryVersionNew): Promise<Record<string, AggregationResult>> =>
   facetsToAggregations((await searchDatasets(buildTypedFacetMetadataRequest(libraryConfig))).facets)
+
+const MAX_RETRY_DELAY_MS = 30000
+
+/**
+ * The wait before a retry, at most 30 seconds: the `Retry-After` of a 429 (`DataSet.searchTyped`
+ * leaves it to the caller), otherwise the TanStack Query default.
+ */
+export const typedSearchRetryDelay = (failureCount: number, error: unknown): number => {
+  const seconds = (error as { response?: { retryAfterSeconds?: number } } | null)?.response?.retryAfterSeconds
+  return Math.min(seconds === undefined ? 1000 * 2 ** failureCount : seconds * 1000, MAX_RETRY_DELAY_MS)
+}

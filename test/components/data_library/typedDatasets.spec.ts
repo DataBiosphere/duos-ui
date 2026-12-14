@@ -6,6 +6,7 @@ import {
   facetsToAggregations,
   fetchTypedDatasetsPage,
   fetchTypedFacetMetadata,
+  typedSearchRetryDelay,
 } from 'src/components/data_library/typedDatasets'
 import { DataSet } from 'src/libs/ajax/DataSet'
 import { getBrandedLibrary } from 'src/libs/libraryVersions'
@@ -35,6 +36,12 @@ describe('buildTypedDatasetsRequest', () => {
       sort: { key: 'datasetName', order: 'asc' },
       page: { offset: 0, limit: 25 },
     })
+  })
+
+  it('cuts the search to the longest text that the server accepts', () => {
+    const request = buildTypedDatasetsRequest(fullLibrary, EMPTY_FILTERS, 'a'.repeat(1001), { page: 0, pageSize: 25 })
+
+    expect(request.search).toBe('a'.repeat(1000))
   })
 
   it('is the branded library request of the contract', () => {
@@ -114,5 +121,21 @@ describe('fetchTypedFacetMetadata', () => {
 
     expect(Object.keys(metadata).sort()).toEqual(['access_management', 'dac', 'data_type', 'data_use', 'data_use_modifiers'])
     expect(metadata.data_type).toEqual({ buckets: [{ key: 'WGS', doc_count: 1500 }, { key: 'RNA-seq', doc_count: 600 }] })
+  })
+})
+
+describe('typedSearchRetryDelay', () => {
+  it('waits for the Retry-After of a 429', () => {
+    expect(typedSearchRetryDelay(0, { response: { status: 429, retryAfterSeconds: 7 } })).toBe(7000)
+  })
+
+  it('waits at most 30 seconds for a long Retry-After', () => {
+    expect(typedSearchRetryDelay(0, { response: { status: 429, retryAfterSeconds: 3600 } })).toBe(30000)
+  })
+
+  it('backs off as TanStack Query does without a Retry-After', () => {
+    expect(typedSearchRetryDelay(0, new Error('boom'))).toBe(1000)
+    expect(typedSearchRetryDelay(2, { response: { status: 500 } })).toBe(4000)
+    expect(typedSearchRetryDelay(10, null)).toBe(30000)
   })
 })

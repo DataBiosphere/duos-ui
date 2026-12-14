@@ -16,7 +16,9 @@ import { LIBRARY_TAB_COUNTS_QUERY_KEY } from 'src/hooks/useLibraryTabCounts'
 import LibraryPageShell from 'src/components/data_library/LibraryPageShell'
 import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 import { ConfirmationDialog } from 'src/components/modals/ConfirmationDialog'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { TYPED_SEARCH_MAX_TEXT_LENGTH } from 'src/types/typedSearch'
 import { AssetType, ALL_LIBRARY_TABS, LibraryVersionNew, TabConfig } from 'src/types/library'
 
 const SUBMISSION_TAB_TYPES = new Set<AssetType>([
@@ -125,9 +127,15 @@ export default function DatasetSubmissions() {
     }
   }, [deleteDialog, libraryConfig, queryClient])
 
+  const { data: typedSearchEnabled = false } = useQuery({
+    queryKey: ['typed-search-enabled'],
+    queryFn: isTypedSearchEnabled,
+    staleTime: Infinity,
+  })
+
   const extraColumns = useMemo(
-    () => makeSubmissionColumns(handleDeleteClick),
-    [handleDeleteClick],
+    () => makeSubmissionColumns(handleDeleteClick, { submitterSortable: !typedSearchEnabled }),
+    [handleDeleteClick, typedSearchEnabled],
   )
 
   const header = (
@@ -152,6 +160,7 @@ export default function DatasetSubmissions() {
         <SearchBar
           handleSearchChange={handleSearchChange}
           initialValue={urlState.query ?? ''}
+          maxLength={TYPED_SEARCH_MAX_TEXT_LENGTH}
         />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <AddObjectButton

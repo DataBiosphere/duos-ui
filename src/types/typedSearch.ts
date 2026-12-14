@@ -37,6 +37,9 @@ export type TypedSearchFilter =
   | { key: string, values?: never, gte: string | number, lte?: string | number }
   | { key: string, values?: never, gte?: string | number, lte: string | number }
 
+/** The longest `search` text that the server accepts (section 6); a longer one is a 400. */
+export const TYPED_SEARCH_MAX_TEXT_LENGTH = 1000
+
 export interface TypedSearchFacetRequest {
   key: string
   size?: number
