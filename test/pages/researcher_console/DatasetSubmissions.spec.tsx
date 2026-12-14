@@ -11,6 +11,8 @@ import { useLibraryPageState } from 'src/hooks/useLibraryPageState'
 import { Notifications } from 'src/libs/utils'
 import { DuosUser } from 'src/types/model'
 import { GridColDef } from '@mui/x-data-grid'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 
 // Capture the delete handler passed from DatasetSubmissions to makeSubmissionColumns
 let capturedOnDelete: ((term: { datasetId: number, datasetName: string }) => void) | null = null
@@ -69,6 +71,11 @@ vi.mock('src/libs/ajax/DataSet', () => ({
   },
 }))
 
+vi.mock('src/libs/config', async importOriginal => ({
+  ...await importOriginal<typeof import('src/libs/config')>(),
+  isTypedSearchEnabled: vi.fn(),
+}))
+
 vi.mock('src/libs/storage', () => ({
   Storage: {
     getCurrentUser: vi.fn(),
@@ -112,6 +119,7 @@ describe('DatasetSubmissions', () => {
     capturedOnDelete = null
     capturedHandleTabChange = null
     vi.mocked(Storage.getCurrentUser).mockReturnValue(baseUser)
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(false)
   })
 
   // ── Rendering ──────────────────────────────────────────────────────────────
@@ -124,6 +132,23 @@ describe('DatasetSubmissions', () => {
   it('renders the dataset status description', () => {
     renderComponent()
     expect(screen.getByText(/View the status of datasets registered in DUOS/)).toBeInTheDocument()
+  })
+
+  it('limits the search to the longest text that the typed search accepts', () => {
+    renderComponent()
+    expect(screen.getByLabelText('search')).toHaveAttribute('maxLength', '1000')
+  })
+
+  it('keeps the Dataset Submitter sortable while the typed search is off', async () => {
+    renderComponent()
+    await waitFor(() => expect(isTypedSearchEnabled).toHaveBeenCalled())
+    expect(makeSubmissionColumns).toHaveBeenLastCalledWith(expect.any(Function), { submitterSortable: true })
+  })
+
+  it('stops the Dataset Submitter sort while the typed search is on', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    renderComponent()
+    await waitFor(() => expect(makeSubmissionColumns).toHaveBeenLastCalledWith(expect.any(Function), { submitterSortable: false }))
   })
 
   it('renders the ADD DATASET button', () => {
