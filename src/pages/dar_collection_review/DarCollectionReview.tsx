@@ -119,6 +119,15 @@ const userIsDacUser = (user: DuosUser): boolean => {
   return user.roles?.some(role => role.roleId === 2 || role.roleId === 1) ?? false
 }
 
+/** The first DAR data and the first reference ID in the collection. They can come from different DARs. */
+const getDarDetails = (collection: DarCollection): { darInfo?: Partial<DataAccessRequestData>, referenceIdForDocuments?: string } => {
+  const dars = Object.values(collection.dars)
+  return {
+    darInfo: dars.find(d => !isEmpty(d.data))?.data,
+    referenceIdForDocuments: dars.find(d => !isEmpty(d.referenceId))?.referenceId,
+  }
+}
+
 /**
  * The page is still useful without the data use terms, so a failed typed lookup gives its error
  * instead of a redirect to the console. Each other error still redirects.
@@ -186,14 +195,7 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
         setCollectionWithHistory(withHistory)
       }
 
-      // Find darInfo and referenceIdForDocuments in one pass
-      let darInfo: Partial<DataAccessRequestData> | undefined
-      let referenceIdForDocuments: string | undefined
-      for (const d of Object.values(collection.dars)) {
-        if (!darInfo && !isEmpty(d.data)) darInfo = d.data
-        if (!referenceIdForDocuments && !isEmpty(d.referenceId)) referenceIdForDocuments = d.referenceId
-        if (darInfo && referenceIdForDocuments) break
-      }
+      const { darInfo, referenceIdForDocuments } = getDarDetails(collection)
 
       // If this is NOT an admin view, we need to filter buckets by the user's DACs
       const dacIds: number[] = adminPage ? [] : uniq(compact(map(user.roles, r => r.dacId)))
