@@ -15,6 +15,7 @@ import {
   fetchTypedFacetMetadata,
   typedSearchRetryDelay,
 } from 'src/components/data_library/typedDatasets'
+import { buildTypedStudiesRequest, fetchTypedStudiesPage } from 'src/components/data_library/typedStudies'
 
 export const LIBRARY_DATA_QUERY_KEY = 'library-data'
 
@@ -129,11 +130,13 @@ export const useLibraryData = (
       sort,
     ],
     queryFn: async () => {
-      if (assetType === AssetType.DATASETS && await isTypedSearchEnabled()) {
+      if ((assetType === AssetType.DATASETS || assetType === AssetType.STUDIES) && await isTypedSearchEnabled()) {
         if (hasCrossedNumberRange(filters)) {
           return emptyResult
         }
-        return fetchTypedDatasetsPage(buildTypedDatasetsRequest(libraryConfig, filters, queryTerm, pagination, sort))
+        return assetType === AssetType.DATASETS
+          ? fetchTypedDatasetsPage(buildTypedDatasetsRequest(libraryConfig, filters, queryTerm, pagination, sort))
+          : fetchTypedStudiesPage(buildTypedStudiesRequest(libraryConfig, filters, queryTerm, pagination, sort))
       }
 
       const query = buildElasticsearchQuery(
