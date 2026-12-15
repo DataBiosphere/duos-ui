@@ -4,7 +4,11 @@ import { ElasticsearchQuery, ElasticsearchResponse, QueryClause } from 'src/type
 import { FilterState, LibraryVersionNew } from 'src/types/library'
 import { ALL_SEARCH_FIELDS } from 'src/components/data_library/assets'
 import { buildCommonQueryClauses } from 'src/hooks/useLibraryData'
-import { buildCountAggregations } from 'src/hooks/libraryCounts'
+import { buildCountAggregations, TabCounts } from 'src/hooks/libraryCounts'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { buildTypedCountsRequest, fetchTypedTabCounts, ZERO_TAB_COUNTS } from 'src/components/data_library/typedCounts'
+import { hasCrossedNumberRange } from 'src/components/data_library/typedSearchMapping'
+import { typedSearchRetryDelay } from 'src/components/data_library/typedDatasets'
 
 export const LIBRARY_TAB_COUNTS_QUERY_KEY = 'library-tab-counts'
 
@@ -78,6 +82,33 @@ export const useLibraryTabCounts = (
   filters: FilterState,
   queryTerm: string,
 ) => useQuery(tabCountsQueryOptions(libraryConfig, filters, queryTerm))
+
+/**
+ * The tab totals of the typed search, or `null` when the flag is off and the badges come from the
+ * Elasticsearch counts response. The key starts like the Elasticsearch one, so invalidating the
+ * counts of a library refreshes both.
+ */
+export const useTypedTabCounts = (
+  libraryConfig: LibraryVersionNew,
+  filters: FilterState,
+  queryTerm: string,
+) => useQuery({
+  queryKey: [LIBRARY_TAB_COUNTS_QUERY_KEY, libraryConfig.key, 'typed', filters, queryTerm],
+  queryFn: async (): Promise<TabCounts | null> => {
+    if (!await isTypedSearchEnabled()) {
+      return null
+    }
+    // The server refuses a crossed range, which the grids answer with no rows.
+    if (hasCrossedNumberRange(filters)) {
+      return ZERO_TAB_COUNTS
+    }
+    return fetchTypedTabCounts(buildTypedCountsRequest(libraryConfig, filters, queryTerm))
+  },
+  staleTime: 5 * 60 * 1000,
+  retry: 1,
+  retryDelay: typedSearchRetryDelay,
+  placeholderData: (previousData?: TabCounts | null) => previousData,
+})
 
 export const LIBRARY_OPTION_CORPUS_QUERY_KEY = 'library-option-corpus'
 

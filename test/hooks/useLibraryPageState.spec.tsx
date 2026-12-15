@@ -5,7 +5,7 @@ import { useLibraryPageState } from 'src/hooks/useLibraryPageState'
 import { AssetType, FilterState, LibraryVersionNew } from 'src/types/library'
 import { EMPTY_FILTERS } from 'src/components/data_library/filterRegistry'
 import { useLibraryData, useLibraryMetadata } from 'src/hooks/useLibraryData'
-import { useLibraryTabCounts, useOptionCorpus } from 'src/hooks/useLibraryTabCounts'
+import { useLibraryTabCounts, useOptionCorpus, useTypedTabCounts } from 'src/hooks/useLibraryTabCounts'
 import { useLibraryUrlState } from 'src/hooks/useLibraryUrlState'
 import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 
@@ -88,6 +88,7 @@ beforeEach(() => {
     error: null,
   } as unknown as ReturnType<typeof useLibraryData>)
   mockCorpus(() => tabCountsResponse)
+  vi.mocked(useTypedTabCounts).mockReturnValue({ data: null } as unknown as ReturnType<typeof useTypedTabCounts>)
 })
 
 describe('useLibraryPageState — tab-count wiring', () => {
@@ -110,6 +111,32 @@ describe('useLibraryPageState — tab-count wiring', () => {
     expect(result.current.tabCounts?.[AssetType.STUDIES]).toBe(3)
     expect(result.current.tabCounts?.[AssetType.MODELS]).toBe(4)
     expect(vi.mocked(useLibraryTabCounts).mock.calls.at(-1)).toEqual([libraryConfig, EMPTY_FILTERS, ''])
+  })
+})
+
+describe('useLibraryPageState — typed tab totals', () => {
+  it('takes the Studies and Datasets totals from the typed search and keeps the asset badges with their grids', () => {
+    vi.mocked(useTypedTabCounts).mockReturnValue({ data: { studies: 18, datasets: 42, models: 99 } } as unknown as ReturnType<typeof useTypedTabCounts>)
+    setup(AssetType.MODELS)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.tabCounts?.[AssetType.STUDIES]).toBe(18)
+    expect(result.current.tabCounts?.[AssetType.DATASETS]).toBe(42)
+    expect(result.current.tabCounts?.[AssetType.MODELS]).toBe(4)
+    expect(vi.mocked(useTypedTabCounts).mock.calls.at(-1)).toEqual([libraryConfig, EMPTY_FILTERS, ''])
+  })
+
+  it.each([
+    ['while the typed totals load', { data: undefined, isError: false }],
+    ['when the typed totals fail', { data: undefined, isError: true }],
+    ['when a refetch fails and the previous typed totals remain', { data: { studies: 18, datasets: 42 }, isError: true }],
+  ])('keeps the shared counts %s', (_name, typedQuery) => {
+    vi.mocked(useTypedTabCounts).mockReturnValue(typedQuery as unknown as ReturnType<typeof useTypedTabCounts>)
+    setup(AssetType.STUDIES)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.tabCounts?.[AssetType.STUDIES]).toBe(3)
+    expect(result.current.tabCounts?.[AssetType.DATASETS]).toBe(7)
   })
 })
 
