@@ -133,9 +133,24 @@ describe('DACDatasets', () => {
 
     await act(async () => render(<DACDatasets />))
 
-    expect(DataSet.searchTyped).toHaveBeenCalledWith(fixture.request, { signal: undefined })
+    expect(DataSet.searchTyped).toHaveBeenCalledWith(fixture.request, { signal: expect.any(AbortSignal) })
     expect(DataSet.searchDatasetIndex).not.toHaveBeenCalled()
     expect(screen.getByText('Adult Sequencing Cohort')).toBeInTheDocument()
+  })
+
+  it('stops the typed read and shows no error when the user leaves the page', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockImplementation((_request, options) => new Promise((_resolve, reject) => {
+      options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+    }))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(makeUser([3]))
+
+    const { unmount } = await act(async () => render(<DACDatasets />))
+    const signal = vi.mocked(DataSet.searchTyped).mock.calls[0][1]?.signal
+    await act(async () => unmount())
+
+    expect(signal?.aborted).toBe(true)
+    expect(Notifications.showError).not.toHaveBeenCalled()
   })
 
   it('lists and searches the rows of a DAC where the user is only a Member, which have no personal fields', async () => {
