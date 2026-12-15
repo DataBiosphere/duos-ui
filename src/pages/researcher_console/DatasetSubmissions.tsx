@@ -16,8 +16,7 @@ import { LIBRARY_TAB_COUNTS_QUERY_KEY } from 'src/hooks/useLibraryTabCounts'
 import LibraryPageShell from 'src/components/data_library/LibraryPageShell'
 import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 import { ConfirmationDialog } from 'src/components/modals/ConfirmationDialog'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { isTypedSearchEnabled } from 'src/libs/config'
+import { useQueryClient } from '@tanstack/react-query'
 import { TYPED_SEARCH_MAX_TEXT_LENGTH } from 'src/types/typedSearch'
 import { AssetType, ALL_LIBRARY_TABS, LibraryVersionNew, TabConfig } from 'src/types/library'
 
@@ -127,15 +126,9 @@ export default function DatasetSubmissions() {
     }
   }, [deleteDialog, libraryConfig, queryClient])
 
-  const { data: typedSearchEnabled = false } = useQuery({
-    queryKey: ['typed-search-enabled'],
-    queryFn: isTypedSearchEnabled,
-    staleTime: Infinity,
-  })
-
   const extraColumns = useMemo(
-    () => makeSubmissionColumns(handleDeleteClick, { submitterSortable: !typedSearchEnabled }),
-    [handleDeleteClick, typedSearchEnabled],
+    () => makeSubmissionColumns(handleDeleteClick),
+    [handleDeleteClick],
   )
 
   const header = (
