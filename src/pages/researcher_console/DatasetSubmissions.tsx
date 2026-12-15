@@ -1,4 +1,5 @@
 /* oxlint-disable react-refresh/only-export-components */
+import { GridColDef } from '@mui/x-data-grid'
 import React, { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Box } from '@mui/material'
@@ -16,8 +17,7 @@ import { LIBRARY_TAB_COUNTS_QUERY_KEY } from 'src/hooks/useLibraryTabCounts'
 import LibraryPageShell from 'src/components/data_library/LibraryPageShell'
 import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 import { ConfirmationDialog } from 'src/components/modals/ConfirmationDialog'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { isTypedSearchEnabled } from 'src/libs/config'
+import { useQueryClient } from '@tanstack/react-query'
 import { TYPED_SEARCH_MAX_TEXT_LENGTH } from 'src/types/typedSearch'
 import { AssetType, ALL_LIBRARY_TABS, LibraryVersionNew, TabConfig } from 'src/types/library'
 
@@ -92,17 +92,23 @@ export default function DatasetSubmissions() {
     showAllControlled: true,
   }), [userOwnershipQuery, user?.userId])
 
-  const pageState = useLibraryPageState(libraryConfig)
+  const handleDeleteClick = useCallback((term: DeleteDialogTerm) => {
+    setDeleteDialog({ open: true, term })
+  }, [])
+
+  // The Datasets tab adds the submission columns; the hook checks a URL sort against them too.
+  const extraColumnsByTab = useMemo<Partial<Record<AssetType, GridColDef[]>>>(
+    () => ({ [AssetType.DATASETS]: makeSubmissionColumns(handleDeleteClick) }),
+    [handleDeleteClick],
+  )
+
+  const pageState = useLibraryPageState(libraryConfig, undefined, extraColumnsByTab)
   const { urlState, handleSearchChange, handleTabChange: pageHandleTabChange } = pageState
 
   const handleTabChange = useCallback((newAssetType: AssetType) => {
     setDeleteDialog({ open: false, term: null })
     pageHandleTabChange(newAssetType)
   }, [pageHandleTabChange])
-
-  const handleDeleteClick = useCallback((term: DeleteDialogTerm) => {
-    setDeleteDialog({ open: true, term })
-  }, [])
 
   const handleDeleteClose = useCallback(() => {
     setDeleteDialog({ open: false, term: null })
@@ -126,17 +132,6 @@ export default function DatasetSubmissions() {
       Notifications.showError({ text: `Error removing dataset '${term.datasetName}'` })
     }
   }, [deleteDialog, libraryConfig, queryClient])
-
-  const { data: typedSearchEnabled = false } = useQuery({
-    queryKey: ['typed-search-enabled'],
-    queryFn: isTypedSearchEnabled,
-    staleTime: Infinity,
-  })
-
-  const extraColumns = useMemo(
-    () => makeSubmissionColumns(handleDeleteClick, { submitterSortable: !typedSearchEnabled }),
-    [handleDeleteClick, typedSearchEnabled],
-  )
 
   const header = (
     <>
@@ -192,7 +187,7 @@ export default function DatasetSubmissions() {
         header={header}
         gridExtras={{
           checkboxSelection: false,
-          extraColumns: urlState.tab === AssetType.DATASETS ? extraColumns : undefined,
+          extraColumns: extraColumnsByTab[urlState.tab],
         }}
       />
       <ConfirmationDialog

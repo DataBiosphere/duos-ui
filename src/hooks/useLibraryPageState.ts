@@ -1,10 +1,12 @@
 import { useCallback, useMemo } from 'react'
+import { GridColDef } from '@mui/x-data-grid'
 import { useLibraryData, useLibraryMetadata } from 'src/hooks/useLibraryData'
 import { useLibraryTabCounts, useOptionCorpus } from 'src/hooks/useLibraryTabCounts'
 import { useLibraryUrlState } from 'src/hooks/useLibraryUrlState'
 import { computeTabCounts, STUDY_ASSET_TABS } from 'src/hooks/libraryCounts'
 import { ActiveFilterChip, AssetType, AvailableFilters, FilterKey, FilterOption, FilterState, LibraryVersionNew, PaginationState, SortOrder } from 'src/types/library'
 import { assetRegistry } from 'src/components/data_library/assets'
+import { mergeGridColumns } from 'src/components/data_library/LibraryDataGrid'
 import {
   EMPTY_FILTERS,
   getExternalActiveFilters,
@@ -122,12 +124,35 @@ const assetDataUseOptions = (items: AssetDataUseItem[]) => {
   }
 }
 
-export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab?: AssetType) {
+/**
+ * @param extraColumnsByTab the columns a page adds to a tab's grid, as it passes them to the grid,
+ *   so a sort from the URL is checked against the columns the grid shows
+ */
+export function useLibraryPageState(
+  libraryConfig: LibraryVersionNew,
+  defaultTab?: AssetType,
+  extraColumnsByTab?: Partial<Record<AssetType, GridColDef[]>>,
+) {
   const [urlState, updateUrlState] = useLibraryUrlState(defaultTab)
 
   const { data: metadata, isLoading: isMetadataLoading } = useLibraryMetadata(libraryConfig)
 
   const currentAsset = useMemo(() => assetRegistry[urlState.tab], [urlState.tab])
+
+  // The URL's sort is kept only when the tab's grid has that column and can sort on it. A link
+  // saved before a column lost its sort, or a hand-written one, would otherwise send a sort on
+  // a field the search can't sort, and the search fails; the grid opens unsorted instead.
+  // Column props only add columns that can't be sorted, so the columns are built without them.
+  const extraColumns = extraColumnsByTab?.[urlState.tab]
+  // Keyed on the sort's own fields, not the whole URL state: a new sort object on every page
+  // change would give the grid a new sort model, and the grid answers that by going to page 0.
+  const { sortField, sortOrder } = urlState
+  const sort = useMemo(() => {
+    if (!sortField || (sortOrder !== 'asc' && sortOrder !== 'desc')) return undefined
+    const column = mergeGridColumns(currentAsset.makeColumns(), extraColumns)
+      .find(col => col.field === sortField)
+    return column && column.sortable !== false ? { field: sortField, order: sortOrder as SortOrder } : undefined
+  }, [sortField, sortOrder, currentAsset, extraColumns])
 
   // Every tab except Studies and Datasets renders from the identical shared
   // `studies` aggregation that the tab-counts query already fetches. Those
@@ -146,9 +171,7 @@ export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab
     urlState.filters,
     urlState.query ?? '',
     { page: urlState.page, pageSize: urlState.pageSize },
-    urlState.sortField && urlState.sortOrder
-      ? { field: urlState.sortField, order: urlState.sortOrder as SortOrder }
-      : undefined,
+    sort,
     { enabled: !isStudyAssetTab },
   )
 
@@ -330,12 +353,10 @@ export function useLibraryPageState(libraryConfig: LibraryVersionNew, defaultTab
     [urlState.tab, urlState.filters, availableFilters],
   )
 
-  const sortModel = useMemo(() => {
-    if (urlState.sortField && urlState.sortOrder) {
-      return [{ field: urlState.sortField, sort: urlState.sortOrder }]
-    }
-    return []
-  }, [urlState.sortField, urlState.sortOrder])
+  const sortModel = useMemo(
+    () => (sort ? [{ field: sort.field, sort: sort.order }] : []),
+    [sort],
+  )
 
   // Keep the full filter set when switching tabs so filters applied on one tab
   // remain active (and visible) on the others. The sort is cleared because sort
