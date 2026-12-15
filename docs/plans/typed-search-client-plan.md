@@ -153,7 +153,7 @@ type TypedSearchResult<TRow> =
 
 - Copy the fixtures of consent, `src/test/resources/fixtures/typed-search/`, to
   `test/fixtures/typed-search/`: the `README.md` and the folders `datasets/`, `studies/`,
-  `assets/` and `counts/` (95 files, 2,132 lines at consent commit `62fcbb7d4`). Each file is one
+  `assets/` and `counts/` (100 files, 2,339 lines at consent commit `81c145b86`). Each file is one
   example: a user, a request, and a response with its status.
 - Do not copy `registry/` and `self-test/`. The README of consent says that they are not fixtures:
   they serve the request checks of the consent tests.
