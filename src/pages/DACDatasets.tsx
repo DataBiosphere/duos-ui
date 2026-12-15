@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { fetchTypedDacDatasets } from 'src/components/dac_dataset_table/typedDacDatasets'
 import { Storage } from 'src/libs/storage'
 import { Styles } from 'src/libs/theme'
 import SearchBar from 'src/components/SearchBar'
@@ -7,6 +9,7 @@ import { DACDatasetsTable } from 'src/components/dac_dataset_table/DACDatasetsTa
 import { DACDatasetTableColumnOptions } from 'src/components/dac_dataset_table/DACDatasetConstants.js'
 import { getSearchFilterFunctions, Notifications, searchOnFilteredList } from 'src/libs/utils'
 import { useNavigate } from 'react-router'
+import { chairOrMemberDacIds } from 'src/components/dar_analytics/requestActivityAccess'
 import { usePageTitle } from 'src/hooks/usePageTitle'
 import TableHeaderSection from 'src/components/TableHeaderSection'
 import AddObjectButton from 'src/components/AddObjectButton'
@@ -46,10 +49,11 @@ export default function DACDatasets() {
   )
 
   useEffect(() => {
+    const controller = new AbortController()
     const init = async () => {
       try {
         const user = Storage.getCurrentUser()
-        const dacIds = user.roles?.map(r => r.dacId).filter(id => id !== undefined) ?? []
+        const dacIds = chairOrMemberDacIds(user)
         const query = {
           from: 0,
           size: 10000,
@@ -65,12 +69,17 @@ export default function DACDatasets() {
             Notifications.showError({ text: 'User does not have any DAC associations' })
           }
           else {
-            const datasetTerms = await DataSet.searchDatasetIndex(query)
+            const datasetTerms = await isTypedSearchEnabled()
+              ? await fetchTypedDacDatasets(dacIds, controller.signal)
+              : await DataSet.searchDatasetIndex(query)
             setDatasets(datasetTerms)
             setFilteredList(datasetTerms)
           }
         }
         catch {
+          if (controller.signal.aborted) {
+            return
+          }
           Notifications.showError({ text: 'Failed to load Elasticsearch index' })
         }
         setIsLoading(false)
@@ -80,6 +89,7 @@ export default function DACDatasets() {
       }
     }
     init()
+    return () => controller.abort()
   }, [])
 
   return (
