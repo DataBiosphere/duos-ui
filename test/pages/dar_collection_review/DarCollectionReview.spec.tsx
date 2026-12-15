@@ -1,9 +1,10 @@
 import React, { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { Link, MemoryRouter, Routes, Route } from 'react-router'
 import DarCollectionReview from 'src/pages/dar_collection_review/DarCollectionReview'
+import { Config } from 'src/libs/config'
 import { Collections } from 'src/libs/ajax/Collections'
 import { User } from 'src/libs/ajax/User'
 import { Storage } from 'src/libs/storage'
@@ -12,6 +13,7 @@ import { DataSet } from 'src/libs/ajax/DataSet'
 import { Navigation, Notifications } from 'src/libs/utils'
 import { VOTE_TYPES } from 'src/utils/DarUtils'
 import { DarCollection, Dataset, DatasetTerm, DuosUser, MatchResult } from 'src/types/model'
+import type { TypedSearchResult } from 'src/types/typedSearch'
 
 // Default tab, so it mounts in every test; its /config.json fetch rejects unhandled under Node.
 vi.mock('src/pages/dar_application/DataAccessRequestApplication', () => ({
@@ -48,6 +50,7 @@ vi.mock('src/libs/ajax/Match', () => ({
 vi.mock('src/libs/ajax/DataSet', () => ({
   DataSet: {
     searchDatasetIndex: vi.fn(),
+    searchTyped: vi.fn(),
   },
 }))
 
@@ -254,6 +257,7 @@ const renderReview = (props = {}) =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.spyOn(Config, 'isTypedSearchEnabled').mockResolvedValue(false)
   vi.mocked(Collections.getCollectionById).mockResolvedValue(dar)
   vi.mocked(Collections.getCollectionByIdWithElectionHistory).mockResolvedValue(dar)
   vi.mocked(User.getById).mockResolvedValue(researcher)
@@ -450,6 +454,192 @@ describe('DAR Review', () => {
       expect(screen.getByText(/DAR-778/)).toBeInTheDocument()
       expect(Notifications.showError).not.toHaveBeenCalled()
       expect(Navigation.console).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each([
+    { failure: 'a dataset is not found', mockLookup: () => vi.mocked(DataSet.searchTyped).mockResolvedValue({ found: false, message: 'Not found: datasetIds' }) },
+    { failure: 'the request fails', mockLookup: () => vi.mocked(DataSet.searchTyped).mockRejectedValue(new Error('Too many requests')) },
+  ])('stays on the page with a notification when the typed lookup fails because $failure', async ({ mockLookup }) => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    mockLookup()
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+    renderReview({ adminPage: false })
+
+    // The warning renders only after the page has loaded the collection.
+    expect(await screen.findByText(READ_ONLY_WARNING)).toBeInTheDocument()
+    expect(screen.getByText('Full DAR')).toBeInTheDocument()
+    expect(Notifications.showError).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('Error loading data use terms') })
+    expect(Navigation.console).not.toHaveBeenCalled()
+  })
+
+  it('still redirects when something other than the typed lookup fails', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockRejectedValue(new Error('config.json failed'))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+    renderReview({ adminPage: false })
+
+    await waitFor(() => expect(Navigation.console).toHaveBeenCalledTimes(1))
+    expect(Notifications.showError).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('You have been redirected to your console') })
+  })
+
+  const foundTerms: TypedSearchResult = {
+    found: true,
+    response: {
+      view: 'datasets',
+      total: 1,
+      page: { offset: 0, limit: 1 },
+      results: [{ datasetId: 13, dacId: 1, dataUse: { primary: [{ code: 'POA', description: 'POA' }] } }],
+    },
+  }
+
+  it('tells a member that voting needs the data use terms, and restores the Vote tab on a retry', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockRejectedValueOnce(new Error('Server error')).mockResolvedValueOnce(structuredClone(foundTerms))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
+    renderReview({ adminPage: false })
+
+    expect(await screen.findByText(/you cannot vote until they load/)).toBeInTheDocument()
+    expect(screen.queryByText('Vote')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(document.querySelector('.review-page-header')).toHaveFocus()
+
+    expect(await screen.findByRole('tab', { name: 'Vote' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText(/you cannot vote until they load/)).not.toBeInTheDocument()
+  })
+
+  it('offers no retry when a dataset is not available', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({ found: false, message: 'Not found: datasetIds' })
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
+    renderReview({ adminPage: false })
+
+    expect(await screen.findByText(/one or more datasets in this request are not available/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('takes voting down, not the page body, when a refresh fails', async () => {
+    // With no member vote, the chair gets the Chair Vote tab, and opening it loads the DAR again.
+    const chairOnlyDar = structuredClone(dar)
+    delete Object.values(chairOnlyDar.dars)[0].elections![8888].votes![8676]
+    vi.mocked(Collections.getCollectionById).mockResolvedValue(chairOnlyDar)
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockResolvedValueOnce(structuredClone(foundTerms)).mockRejectedValueOnce(new Error('Server error'))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(chair)
+    const { container } = renderReview({ adminPage: false })
+
+    fireEvent.click(await screen.findByText('Chair Vote'))
+
+    expect(await screen.findByText(/you cannot vote until they load/)).toBeInTheDocument()
+    expect(screen.queryByText('Chair Vote')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sleep Apnea')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-testid="full-dar"]')).toBeInTheDocument()
+  })
+
+  it('drops the loaded votes from the Chair Vote tab of an admin when a refresh fails', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped)
+      .mockResolvedValueOnce(structuredClone(foundTerms))
+      .mockResolvedValueOnce(structuredClone(foundTerms))
+      .mockRejectedValueOnce(new Error('Server error'))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(admin)
+    renderReview({ adminPage: true })
+
+    fireEvent.click(await screen.findByText('Chair Vote'))
+    expect(await screen.findByText('Sleep Apnea')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Full DAR'))
+    fireEvent.click(screen.getByText('Chair Vote'))
+
+    expect(await screen.findByText(/you cannot vote until they load/)).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Chair Vote' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('Sleep Apnea')).not.toBeInTheDocument()
+  })
+
+  it('keeps the tab that the user opened through a retry', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockRejectedValueOnce(new Error('Server error')).mockResolvedValueOnce(structuredClone(foundTerms))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
+    const { container } = renderReview({ adminPage: false })
+
+    await screen.findByText(/you cannot vote until they load/)
+    fireEvent.click(screen.getByText('Voting History'))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('Vote')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Voting History' })).toHaveAttribute('aria-selected', 'true')
+    expect(container.querySelector('[data-testid="full-dar"]')).not.toBeInTheDocument()
+  })
+
+  it('starts a new wait when a second lookup has the same Retry-After', async () => {
+    vi.useFakeTimers()
+    try {
+      const tooMany = Object.assign(new Error('Too many requests'), { response: { status: 429, retryAfterSeconds: 30 } })
+      vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+      vi.mocked(DataSet.searchTyped).mockRejectedValue(tooMany)
+      vi.mocked(Storage.getCurrentUser).mockReturnValue(admin)
+      renderReview({ adminPage: true })
+      const tryAgain = () => screen.getByRole('button', { name: 'Try again' })
+
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(tryAgain()).toHaveAttribute('aria-disabled', 'true')
+      await act(() => vi.advanceTimersByTimeAsync(30000))
+      expect(tryAgain()).not.toHaveAttribute('aria-disabled')
+
+      // Opening the tab loads the DAR again.
+      fireEvent.click(screen.getByText('Chair Vote'))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(DataSet.searchTyped).toHaveBeenCalledTimes(2)
+      expect(tryAgain()).toHaveAttribute('aria-disabled', 'true')
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  describe('when the user opens another DAR with typed search on', () => {
+    const nextDar = { ...dar, darCollectionId: 778, darCode: 'DAR-778' }
+
+    const renderWithLink = () => render(
+      <MemoryRouter initialEntries={['/dar_collection/777']}>
+        <Link to="/dar_collection/778">next</Link>
+        <Routes>
+          <Route path="/dar_collection/:collectionId" element={<DarCollectionReview />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    it('does not report a late failure of the first one', async () => {
+      let rejectFirst!: (error: Error) => void
+      vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+      vi.mocked(DataSet.searchTyped)
+        .mockImplementationOnce(() => new Promise((_, reject) => {
+          rejectFirst = reject
+        }))
+        .mockResolvedValueOnce(structuredClone(foundTerms))
+      vi.mocked(Collections.getCollectionById).mockImplementation(id => Promise.resolve(id === 777 ? dar : nextDar))
+      vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+      renderWithLink()
+      await waitFor(() => expect(DataSet.searchTyped).toHaveBeenCalledTimes(1))
+
+      fireEvent.click(screen.getByText('next'))
+      expect(await screen.findByText(/DAR-778/)).toBeInTheDocument()
+      await act(async () => rejectFirst(new Error('Server error')))
+
+      expect(Notifications.showError).not.toHaveBeenCalled()
+      expect(screen.queryByText(/Unable to load the data use terms/)).not.toBeInTheDocument()
+    })
+
+    it('does not carry the alert of the first one over', async () => {
+      vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+      vi.mocked(DataSet.searchTyped).mockRejectedValueOnce(new Error('Server error'))
+      vi.mocked(Collections.getCollectionById).mockImplementation(id => id === 777 ? Promise.resolve(dar) : new Promise(() => {}))
+      vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+      renderWithLink()
+      expect(await screen.findByText(/Unable to load the data use terms/)).toBeInTheDocument()
+
+      fireEvent.click(screen.getByText('next'))
+
+      expect(screen.queryByText(/Unable to load the data use terms/)).not.toBeInTheDocument()
     })
   })
 
