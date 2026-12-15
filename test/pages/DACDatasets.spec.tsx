@@ -7,6 +7,8 @@ import { DataSet } from 'src/libs/ajax/DataSet'
 import { Storage } from 'src/libs/storage'
 import { Notifications } from 'src/libs/utils'
 import { DatasetTerm, DuosUser } from 'src/types/model'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { asWholeResult, loadFixture, mockSearchTyped } from '../fixtures/typed-search/typedSearchMock'
 
 const mockNavigate = vi.fn()
 
@@ -15,7 +17,12 @@ vi.mock('react-router', () => ({
 }))
 
 vi.mock('src/libs/ajax/DataSet', () => ({
-  DataSet: { searchDatasetIndex: vi.fn() },
+  DataSet: { searchDatasetIndex: vi.fn(), searchTyped: vi.fn() },
+}))
+
+vi.mock('src/libs/config', async importOriginal => ({
+  ...await importOriginal<typeof import('src/libs/config')>(),
+  isTypedSearchEnabled: vi.fn(),
 }))
 
 vi.mock('src/libs/storage', () => ({
@@ -115,6 +122,65 @@ const makeUser = (dacIds: number[]): DuosUser =>
 describe('DACDatasets', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(false)
+  })
+
+  it('loads the datasets of every DAC of the user through the typed search when the flag is on', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    const fixture = asWholeResult(loadFixture('datasets/1.5-dac-datasets.json'))
+    vi.mocked(DataSet.searchTyped).mockImplementation(mockSearchTyped(fixture))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(makeUser([3, 8]))
+
+    await act(async () => render(<DACDatasets />))
+
+    expect(DataSet.searchTyped).toHaveBeenCalledWith(fixture.request, { signal: undefined })
+    expect(DataSet.searchDatasetIndex).not.toHaveBeenCalled()
+    expect(screen.getByText('Adult Sequencing Cohort')).toBeInTheDocument()
+  })
+
+  it('lists and searches the rows of a DAC where the user is only a Member, which have no personal fields', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockImplementation(mockSearchTyped(loadFixture('datasets/1.5-dac-datasets-chair-and-member.json')))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(makeUser([3, 8]))
+
+    await act(async () => render(<DACDatasets />))
+    expect(screen.getByText('Adult Sequencing Cohort')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('search'), { target: { value: 'other' } })
+
+    expect(screen.getByText('Other Cohort')).toBeInTheDocument()
+    expect(screen.queryByText('Adult Sequencing Cohort')).not.toBeInTheDocument()
+    expect(Notifications.showError).not.toHaveBeenCalled()
+  })
+
+  it('shows an empty table without an error when the DACs have no datasets', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({
+      found: true,
+      response: { view: 'datasets', total: 0, page: { offset: 0, limit: 10000 }, results: [] },
+    })
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(makeUser([3]))
+
+    await act(async () => render(<DACDatasets />))
+
+    expect(screen.getByTestId('dac-datasets-table')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('dac-datasets-table')).toHaveAttribute('data-loading', 'false')
+    expect(Notifications.showError).not.toHaveBeenCalled()
+  })
+
+  it('still lists the datasets of the other DACs when the server does not find one of them', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    const found = asWholeResult(loadFixture('datasets/1.5-dac-datasets.json'))
+    const notFound = loadFixture('datasets/q13-dac-that-does-not-exist.json')
+    vi.mocked(DataSet.searchTyped).mockImplementation((request, options) => {
+      const { dacIds } = request.scope as { dacIds: number[] }
+      return mockSearchTyped(dacIds.includes(999) ? notFound : found)(request, options)
+    })
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(makeUser([3, 999]))
+
+    await act(async () => render(<DACDatasets />))
+
+    expect(screen.getByText('Adult Sequencing Cohort')).toBeInTheDocument()
+    expect(Notifications.showError).not.toHaveBeenCalled()
   })
 
   it('renders the page title and description', async () => {

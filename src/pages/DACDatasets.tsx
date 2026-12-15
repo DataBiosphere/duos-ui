@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { fetchTypedDacDatasets } from 'src/components/dac_dataset_table/typedDacDatasets'
 import { Storage } from 'src/libs/storage'
 import { Styles } from 'src/libs/theme'
 import SearchBar from 'src/components/SearchBar'
@@ -65,7 +67,9 @@ export default function DACDatasets() {
             Notifications.showError({ text: 'User does not have any DAC associations' })
           }
           else {
-            const datasetTerms = await DataSet.searchDatasetIndex(query)
+            const datasetTerms = await isTypedSearchEnabled()
+              ? await fetchTypedDacDatasets(dacIds)
+              : await DataSet.searchDatasetIndex(query)
             setDatasets(datasetTerms)
             setFilteredList(datasetTerms)
           }
