@@ -1,0 +1,55 @@
+{
+  "example": "assets 1.9, AI Models tab with the row filters on access management and data use",
+  "source": "docs/plans/typed-search-examples-assets.md#19-row-filters-on-access-management-and-data-use",
+  "user": { "roles": ["RESEARCHER"] },
+  "request": {
+    "view": "assets",
+    "assetType": "models",
+    "scope": { "library": null },
+    "filters": [
+      {"key": "modelAccessManagement", "values": ["controlled", "external"]},
+      {"key": "modelDataUse", "values": ["GRU", "HMB"]},
+      {"key": "modelDataUseModifiers", "values": ["NPU"]}
+    ],
+    "page": { "offset": 0, "limit": 25 }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "view": "assets",
+      "total": 2,
+      "page": { "offset": 0, "limit": 25 },
+      "results": [
+        {
+          "studyId": 7,
+          "studyName": "Heart Study",
+          "assetKey": "id:45",
+          "modelId": 45,
+          "duosIdentifier": "DUOS-M-000045",
+          "name": "Arrhythmia Classifier",
+          "accessManagement": "controlled",
+          "dataUse": {
+            "primary": [ {"code": "GRU", "description": "General research use"} ],
+            "secondary": [
+              {"code": "NPU", "description": "Not-for-profit use only"},
+              {"code": "COL", "description": "Collaboration required"}
+            ]
+          }
+        },
+        {
+          "studyId": 9,
+          "studyName": "Lung Study",
+          "assetKey": "id:52",
+          "modelId": 52,
+          "duosIdentifier": "DUOS-M-000052",
+          "name": "Nodule Detector",
+          "accessManagement": "external",
+          "dataUse": {
+            "primary": [ {"code": "HMB", "description": "Health/medical/biomedical research"} ],
+            "secondary": [ {"code": "NPU", "description": "Not-for-profit use only"} ]
+          }
+        }
+      ]
+    }
+  }
+}
