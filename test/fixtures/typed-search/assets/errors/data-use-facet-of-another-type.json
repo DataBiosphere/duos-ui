@@ -1,0 +1,15 @@
+{
+  "example": "assets error: data use facet of another type",
+  "source": "docs/plans/typed-search-examples-assets.md#2-errors",
+  "user": { "roles": ["RESEARCHER"] },
+  "request": {
+    "view": "assets",
+    "assetType": "workspaces",
+    "scope": { "library": null },
+    "facets": [ {"key": "modelDataUse"} ]
+  },
+  "response": {
+    "status": 400,
+    "body": { "message": "Unknown facet key for workspaces: modelDataUse", "code": 400 }
+  }
+}

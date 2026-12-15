@@ -10,6 +10,10 @@ import type { DacObject, Dataset, DatasetTerm, DataUseSummary, DuosUser, Study }
 
 vi.mock('src/libs/ajax/DAC')
 vi.mock('src/libs/ajax/DataSet')
+vi.mock('src/libs/config', async importOriginal => ({
+  ...await importOriginal<typeof import('src/libs/config')>(),
+  isTypedSearchEnabled: async () => false,
+}))
 vi.mock('src/libs/utils', async (importOriginal) => {
   const original = await importOriginal<typeof import('src/libs/utils')>()
   return {
