@@ -6,10 +6,15 @@ import {
   buildStudyDatasetsQuery,
   useFrequentlyRequestedWithStudies,
   useSimilarStudies,
+  useStudyDacIds,
   useStudyDatasets,
   useStudyExportableDatasets,
+  useStudySelectableDatasetIds,
 } from 'src/hooks/useStudyDetailsData'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { TypedSearchRequest } from 'src/types/typedSearch'
+import { loadFixture, mockSearchTyped } from '../fixtures/typed-search/typedSearchMock'
 import { StudyRecommendations } from 'src/libs/ajax/StudyRecommendations'
 import { TerraDataRepo } from 'src/libs/ajax/TerraDataRepo'
 import { ElasticsearchResponse } from 'src/types/elastic'
@@ -19,7 +24,13 @@ import { EnumerateSnapshotModel, SnapshotSummaryModel } from 'src/types/tdrModel
 vi.mock('src/libs/ajax/DataSet', () => ({
   DataSet: {
     searchDatasetIndexV2: vi.fn(),
+    searchTyped: vi.fn(),
   },
+}))
+
+vi.mock('src/libs/config', async importOriginal => ({
+  ...await importOriginal<typeof import('src/libs/config')>(),
+  isTypedSearchEnabled: vi.fn(async () => false),
 }))
 
 vi.mock('src/libs/ajax/StudyRecommendations', () => ({
@@ -147,6 +158,137 @@ describe('useStudyDatasets', () => {
     )
 
     expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
+  })
+})
+
+describe('the study page with the typed search flag on', () => {
+  beforeEach(() => vi.mocked(isTypedSearchEnabled).mockResolvedValue(true))
+  afterEach(() => vi.mocked(isTypedSearchEnabled).mockResolvedValue(false))
+
+  // A synthetic study past the old 10,000 window: every other dataset is selectable, all in DAC 3.
+  const SELECTION_TOTAL = 12500
+  const answerSelection = async (request: TypedSearchRequest) => {
+    const { offset } = (request as { page: { offset: number } }).page
+    const results = Array.from({ length: Math.min(10000, SELECTION_TOTAL - offset) }, (_, index) => ({
+      datasetId: offset + index + 1,
+      accessManagement: 'controlled',
+      dacApproval: (offset + index) % 2 === 0,
+      dacId: 3,
+    }))
+    return { found: true, response: { view: 'datasets', total: SELECTION_TOTAL, page: { offset, limit: 10000 }, results } } as never
+  }
+
+  it('loads the grid page and the header through the typed search', async () => {
+    const grid = loadFixture('datasets/1.9-study-page-grid.json')
+    const header = loadFixture('studies/6.3-study-page-header.json')
+    vi.mocked(DataSet.searchTyped).mockImplementation((request, options) =>
+      mockSearchTyped(request.view === 'studies' ? header : grid)(request, options))
+
+    const { result } = renderHook(() => useStudyDatasets('7', { page: 0, pageSize: 25 }), { wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.total).toBe(12)
+    expect(result.current.data?.participantCount).toBe(9800)
+    expect(result.current.data?.study?.studyName).toBe('Kidney Study')
+    expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
+  })
+
+  it('asks for the header once per study, not on each page of the grid', async () => {
+    const grid = loadFixture('datasets/1.9-study-page-grid.json')
+    const header = loadFixture('studies/6.3-study-page-header.json')
+    vi.mocked(DataSet.searchTyped).mockImplementation((request, options) =>
+      mockSearchTyped(request.view === 'studies' ? header : grid)(request, options))
+
+    const { result, rerender } = renderHook(
+      ({ page }) => useStudyDatasets('7', { page, pageSize: 25 }),
+      { wrapper, initialProps: { page: 0 } },
+    )
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    rerender({ page: 1 })
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(false))
+
+    const views = vi.mocked(DataSet.searchTyped).mock.calls.map(([request]) => request.view)
+    expect(views.filter(view => view === 'datasets')).toHaveLength(2)
+    expect(views.filter(view => view === 'studies')).toHaveLength(1)
+  })
+
+  it('still loads the grid when the header fails, naming the study from its rows', async () => {
+    const grid = loadFixture('datasets/1.9-study-page-grid.json')
+    vi.mocked(DataSet.searchTyped).mockImplementation((request, options) =>
+      request.view === 'studies' ? Promise.reject(new Error('Search failed')) : mockSearchTyped(grid)(request, options))
+
+    const { result } = renderHook(() => useStudyDatasets('7', { page: 0, pageSize: 25 }), { wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.total).toBe(12)
+    expect(result.current.data?.study).toEqual({ studyId: 7, studyName: 'Heart Study' })
+  })
+
+  it('selects every selectable dataset of the study across pages', async () => {
+    vi.mocked(DataSet.searchTyped).mockImplementation(answerSelection)
+
+    const { result } = renderHook(() => useStudySelectableDatasetIds('7', SELECTION_TOTAL, true), { wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toHaveLength(SELECTION_TOTAL / 2)
+    expect(result.current.data?.at(-1)).toBe(SELECTION_TOTAL - 1)
+    expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
+  })
+
+  it('reads the DAC of every dataset of the study across pages', async () => {
+    vi.mocked(DataSet.searchTyped).mockImplementation(answerSelection)
+
+    const { result } = renderHook(() => useStudyDacIds('7', SELECTION_TOTAL, true), { wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toHaveLength(SELECTION_TOTAL)
+    expect(new Set(result.current.data)).toEqual(new Set([3]))
+    expect(DataSet.searchTyped).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the selection rows once for both the selectable ids and the DAC ids', async () => {
+    vi.mocked(DataSet.searchTyped).mockImplementation(answerSelection)
+
+    const { result } = renderHook(() => ({
+      selectable: useStudySelectableDatasetIds('7', SELECTION_TOTAL, true),
+      dacIds: useStudyDacIds('7', SELECTION_TOTAL, true),
+    }), { wrapper })
+
+    await waitFor(() => expect(result.current.selectable.isSuccess && result.current.dacIds.isSuccess).toBe(true))
+    expect(result.current.selectable.data).toHaveLength(SELECTION_TOTAL / 2)
+    expect(result.current.dacIds.data).toHaveLength(SELECTION_TOTAL)
+    // Two pages of 10,000, read once.
+    expect(DataSet.searchTyped).toHaveBeenCalledTimes(2)
+  })
+
+  it('fails rather than select part of the study when the selection does not match the grid count', async () => {
+    vi.mocked(DataSet.searchTyped).mockImplementation(answerSelection)
+
+    const { result } = renderHook(() => useStudySelectableDatasetIds('7', SELECTION_TOTAL + 1, true), { wrapper })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as Error).message).toBe('The datasets of the study do not match the grid')
+  })
+
+  it('leaves out an open dataset and one the DAC has not approved', async () => {
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({
+      found: true,
+      response: {
+        view: 'datasets',
+        total: 3,
+        page: { offset: 0, limit: 10000 },
+        results: [
+          { datasetId: 1, accessManagement: 'controlled', dacApproval: true, dacId: 3 },
+          { datasetId: 2, accessManagement: 'open', dacApproval: true, dacId: 3 },
+          { datasetId: 3, accessManagement: 'controlled', dacApproval: false, dacId: 3 },
+        ],
+      },
+    })
+
+    const { result } = renderHook(() => useStudySelectableDatasetIds('7', 3, true), { wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toEqual([1])
   })
 })
 
