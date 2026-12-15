@@ -7,7 +7,7 @@ import { toTypedFilters, toTypedScope, toTypedSort } from 'src/components/data_l
 import { LibraryPage } from 'src/components/data_library/assets/definition'
 import { searchTypedRows } from 'src/components/data_library/typedDatasets'
 import { FilterState, LibraryVersionNew, PaginationState, SortState, StudyAggregation } from 'src/types/library'
-import { TypedSearchRequest, TYPED_SEARCH_MAX_TEXT_LENGTH } from 'src/types/typedSearch'
+import { TypedSearchRowsRequest, TYPED_SEARCH_MAX_TEXT_LENGTH } from 'src/types/typedSearch'
 
 /** A study row; the `library` projection leaves out the custodian email, and a field may be absent. */
 type TypedStudyRow = Partial<StudyAggregation> & Pick<StudyAggregation, 'studyId'>
@@ -37,7 +37,7 @@ export const buildTypedStudiesRequest = (
   queryTerm: string,
   pagination: PaginationState,
   sort?: SortState,
-): TypedSearchRequest => {
+): TypedSearchRowsRequest => {
   const scope = toTypedScope(libraryConfig)
   const typedFilters = toTypedFilters(filters)
   // The library projection withholds the custodian email, so the server refuses an order by it.
@@ -53,7 +53,7 @@ export const buildTypedStudiesRequest = (
   }
 }
 
-export const fetchTypedStudiesPage = async (request: TypedSearchRequest): Promise<LibraryPage> => {
+export const fetchTypedStudiesPage = async (request: TypedSearchRowsRequest): Promise<LibraryPage> => {
   const response = await searchTypedRows<TypedStudyRow>(request)
   return { items: response.results.map(toStudyAggregation), total: response.total, aggregations: {} }
 }

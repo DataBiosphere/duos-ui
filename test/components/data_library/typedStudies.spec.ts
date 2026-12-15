@@ -3,7 +3,7 @@ import { EMPTY_FILTERS } from 'src/components/data_library/filterRegistry'
 import { buildTypedStudiesRequest, fetchTypedStudiesPage } from 'src/components/data_library/typedStudies'
 import { DataSet } from 'src/libs/ajax/DataSet'
 import { LibraryVersionNew } from 'src/types/library'
-import { TypedSearchRequest } from 'src/types/typedSearch'
+import { TypedSearchRowsRequest } from 'src/types/typedSearch'
 import { loadFixture, mockSearchTyped } from '../../fixtures/typed-search/typedSearchMock'
 
 vi.mock('src/libs/ajax/DataSet', () => ({ DataSet: { searchTyped: vi.fn() } }))
@@ -49,7 +49,7 @@ describe('fetchTypedStudiesPage', () => {
     const fixture = loadFixture('studies/6.1-library-studies-tab.json')
     vi.mocked(DataSet.searchTyped).mockImplementation(mockSearchTyped(fixture))
 
-    const page = await fetchTypedStudiesPage(fixture.request as TypedSearchRequest)
+    const page = await fetchTypedStudiesPage(fixture.request as TypedSearchRowsRequest)
 
     expect(page.total).toBe(18)
     expect(page.aggregations).toEqual({})
@@ -66,7 +66,7 @@ describe('fetchTypedStudiesPage', () => {
     const fixture = loadFixture('studies/6.2-submissions-studies-table.json')
     vi.mocked(DataSet.searchTyped).mockImplementation(mockSearchTyped(fixture))
 
-    const page = await fetchTypedStudiesPage(fixture.request as TypedSearchRequest)
+    const page = await fetchTypedStudiesPage(fixture.request as TypedSearchRowsRequest)
 
     expect(page.items).toEqual([expect.objectContaining({ dataCustodianEmail: ['custodian@example.org'] })])
   })
@@ -75,7 +75,7 @@ describe('fetchTypedStudiesPage', () => {
     const fixture = loadFixture('studies/q6-library-researcher.json')
     vi.mocked(DataSet.searchTyped).mockImplementation(mockSearchTyped(fixture))
 
-    const page = await fetchTypedStudiesPage(fixture.request as TypedSearchRequest)
+    const page = await fetchTypedStudiesPage(fixture.request as TypedSearchRowsRequest)
 
     expect(page.items).toEqual([{
       studyId: 44,
