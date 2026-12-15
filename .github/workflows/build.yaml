@@ -12,6 +12,8 @@ env:
   GOOGLE_PROJECT: dsp-artifact-registry
   SERVICE_NAME: ${{ github.event.repository.name }}
 # DT-4726: Restore the Sherlock reporting and dev sync jobs from #4225 after dev recovers.
+# The jobs in #4225 are paused: also remove `&& false` from their two `if` lines, and put back
+# `outputs: sherlock-version` on `tag-build-push`.
 jobs:
   tag-build-push:
     runs-on: ubuntu-latest

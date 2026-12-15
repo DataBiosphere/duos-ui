@@ -1,4 +1,4 @@
-import { test, expect, signInThroughMock, signOutThroughMock } from './support/mockProvider'
+import { test, expect, signOutThroughMock } from './support/mockProvider'
 import { expectSignInPage } from './support/session'
 
 // The masthead search handoff (DT-4354, S3.2), end to end against the mock provider. The flagship
@@ -12,7 +12,7 @@ const LIBRARY_RETURN_PATH = `/datalibrary?${new URLSearchParams({ query: SEARCH 
 test('a masthead search after sign-in lands on the library with the same query', async ({ page, mockScenario }) => {
   await page.goto('/data')
   await expectSignInPage(page, '/data')
-  await signInThroughMock(page, '/data')
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click()
   await expect(page).toHaveURL(url => url.pathname === '/data')
 
   const search = page.getByRole('searchbox', { name: 'Search DUOS datasets' })
