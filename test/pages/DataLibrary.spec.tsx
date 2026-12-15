@@ -282,6 +282,12 @@ describe('DataLibrary', () => {
     expect(document.querySelector(SEARCH_INPUT_SELECTOR)).toBeInTheDocument()
   })
 
+  it('limits the search to the longest text that the typed search accepts', async () => {
+    renderLibrary('/')
+    await screen.findByText(DUOS_DATA_LIBRARY_TITLE)
+    expect(document.querySelector(SEARCH_INPUT_SELECTOR)).toHaveAttribute('maxLength', '1000')
+  })
+
   it.each([
     ['the default tab', '/'],
     ['the Datasets tab', DATASETS_TAB_PATH],

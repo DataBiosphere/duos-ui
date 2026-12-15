@@ -26,7 +26,7 @@ type OneScope<Name extends keyof ScopeValues> = {
 export type TypedSearchScope = OneScope<keyof ScopeValues>
 
 /** The scopes without a DAC, study or dataset: the only scopes of the `assets` and `counts` views. */
-type ScopeWithoutTarget = OneScope<'library' | 'ownedByMe'>
+export type ScopeWithoutTarget = OneScope<'library' | 'ownedByMe'>
 
 /**
  * A filter has a list of values ("any of") or a range with one or two ends, not both (section 4).
@@ -36,6 +36,9 @@ export type TypedSearchFilter =
   | { key: string, values: string[] | boolean[], gte?: never, lte?: never }
   | { key: string, values?: never, gte: string | number, lte?: string | number }
   | { key: string, values?: never, gte?: string | number, lte: string | number }
+
+/** The longest `search` text that the server accepts (section 6); a longer one is a 400. */
+export const TYPED_SEARCH_MAX_TEXT_LENGTH = 1000
 
 export interface TypedSearchFacetRequest {
   key: string

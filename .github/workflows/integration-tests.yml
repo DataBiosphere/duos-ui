@@ -84,6 +84,8 @@ jobs:
       # playwright.config.ts starts the mock OIDC provider and Consent upstream
       # beside two servers: one on dev Consent, one on the mock (DT-4069).
       - name: Run Playwright role tests against dev Consent
+        # DT-4726: Resume live role tests after the dev outage.
+        if: ${{ success() && false }}
         id: role-tests
         run: |
           DUOS_TEST_SIGNIN_EMAILS=$(node scripts/e2e-fixture-emails.mjs)
