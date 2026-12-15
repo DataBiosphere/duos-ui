@@ -8,6 +8,7 @@ import { AssetType } from 'src/types/library'
 import { DataSet } from 'src/libs/ajax/DataSet'
 import { Storage } from 'src/libs/storage'
 import { useLibraryPageState } from 'src/hooks/useLibraryPageState'
+import { toTypedScope } from 'src/components/data_library/typedSearchMapping'
 import { Notifications } from 'src/libs/utils'
 import { DuosUser } from 'src/types/model'
 import { GridColDef } from '@mui/x-data-grid'
@@ -136,6 +137,12 @@ describe('DatasetSubmissions', () => {
   it('renders the ADD DATASET button', () => {
     renderComponent()
     expect(screen.getByRole('button', { name: /ADD DATASET/i })).toBeInTheDocument()
+  })
+
+  it('gives the hook a library that the typed search reads as the datasets the user owns', () => {
+    renderComponent()
+    const libraryConfig = vi.mocked(useLibraryPageState).mock.calls.at(-1)?.[0]
+    expect(libraryConfig && toTypedScope(libraryConfig)).toEqual({ ownedByMe: true })
   })
 
   // This page's Submitter/Status/Delete columns live on the Datasets tab, so it must land there.

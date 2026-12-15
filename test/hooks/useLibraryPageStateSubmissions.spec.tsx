@@ -143,5 +143,7 @@ describe('the Submissions page with the typed search flag on', () => {
 
     await waitFor(() => expect(result.current.error).toBeTruthy())
     expect((result.current.error as Error).message).toBe('Not permitted: ownedByMe')
+    // The grid query retries once whatever the test client sets.
+    expect(typedRequests().filter(request => request.view === 'studies')).toHaveLength(2)
   })
 })
