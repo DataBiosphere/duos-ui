@@ -24,6 +24,7 @@ vi.mock('src/libs/config', async importOriginal => ({
     getTerraUrl: vi.fn().mockResolvedValue('http://terra.localhost'),
   },
   getApiUrl: vi.fn().mockResolvedValue('http://localhost'),
+  isTypedSearchEnabled: vi.fn().mockResolvedValue(false),
 }))
 
 vi.mock('src/libs/ajax/TerraDataRepo', () => ({
