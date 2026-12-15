@@ -218,7 +218,7 @@ export const EMPTY_FILTERS: FilterState = {
  * pairs an asset would have to end before it starts), so it builds no clause
  * and must read as inactive everywhere — see isFilterActive.
  */
-const DATE_RANGE_BOUNDS = {
+export const DATE_RANGE_BOUNDS = {
   clinicalTrialDates: ['startDate', 'endDate'],
   fundingDate: ['startDate', 'endDate'],
   biospecimenCollectionDate: ['after', 'before'],

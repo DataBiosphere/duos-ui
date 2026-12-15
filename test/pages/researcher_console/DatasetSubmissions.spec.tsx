@@ -126,6 +126,11 @@ describe('DatasetSubmissions', () => {
     expect(screen.getByText(/View the status of datasets registered in DUOS/)).toBeInTheDocument()
   })
 
+  it('limits the search to the longest text that the typed search accepts', () => {
+    renderComponent()
+    expect(screen.getByLabelText('search')).toHaveAttribute('maxLength', '1000')
+  })
+
   it('renders the ADD DATASET button', () => {
     renderComponent()
     expect(screen.getByRole('button', { name: /ADD DATASET/i })).toBeInTheDocument()
