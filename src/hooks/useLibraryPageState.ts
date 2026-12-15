@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { GridColDef } from '@mui/x-data-grid'
 import { useLibraryData, useLibraryMetadata } from 'src/hooks/useLibraryData'
-import { useLibraryTabCounts, useOptionCorpus } from 'src/hooks/useLibraryTabCounts'
+import { useLibraryTabCounts, useOptionCorpus, useTypedTabCounts } from 'src/hooks/useLibraryTabCounts'
 import { useLibraryUrlState } from 'src/hooks/useLibraryUrlState'
 import { computeTabCounts, STUDY_ASSET_TABS } from 'src/hooks/libraryCounts'
 import { ActiveFilterChip, AssetType, AvailableFilters, FilterKey, FilterOption, FilterState, LibraryVersionNew, PaginationState, SortOrder } from 'src/types/library'
@@ -222,10 +222,21 @@ export function useLibraryPageState(
   // *current* filters — the same inputs the study-asset grids are derived from
   // below — so a badge and its grid always agree, even while a refetch for new
   // filters is in flight and the response is still the previous placeholder.
-  const tabCounts = useMemo(
-    () => (tabCountsResponse ? computeTabCounts(tabCountsResponse, urlState.filters) : undefined),
-    [tabCountsResponse, urlState.filters],
-  )
+  // With the typed search flag on, the Studies and Datasets totals come from the
+  // server, as their grids do; until they load, or if they fail, the shared ones stay.
+  const { data: typedTabCounts, isError: isTypedCountsError } = useTypedTabCounts(libraryConfig, urlState.filters, urlState.query ?? '')
+  const tabCounts = useMemo(() => {
+    const counts = tabCountsResponse ? computeTabCounts(tabCountsResponse, urlState.filters) : undefined
+    // A failed refetch keeps the totals of the previous filters.
+    if (!typedTabCounts || isTypedCountsError) {
+      return counts
+    }
+    return {
+      ...counts,
+      [AssetType.STUDIES]: typedTabCounts[AssetType.STUDIES],
+      [AssetType.DATASETS]: typedTabCounts[AssetType.DATASETS],
+    }
+  }, [typedTabCounts, isTypedCountsError, tabCountsResponse, urlState.filters])
 
   // Derive the study-asset grid page from the shared tab-counts response using
   // the asset's own transformResponse (which client-side paginates and filters),

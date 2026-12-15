@@ -80,6 +80,9 @@ export type TypedSearchRequest =
   | RowsFields & { view: 'assets', scope: ScopeWithoutTarget, assetType: string }
   | CountsFields & { view: 'counts', scope: ScopeWithoutTarget } & { [Field in 'assetType' | Exclude<keyof RowsFields, keyof CountsFields>]?: never }
 
+/** A request of a view that answers with a page of rows. */
+export type TypedSearchRowsRequest = Exclude<TypedSearchRequest, { view: 'counts' }>
+
 export type TypedSearchView = TypedSearchRequest['view']
 
 export interface TypedSearchFacetValue {
