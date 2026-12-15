@@ -5,7 +5,7 @@ import ReviewHeader from './ReviewHeader'
 import { reviewTabsSx, tabContainerColor } from './reviewTabStyles'
 import { compact, get, isEmpty, map, toLower, uniq } from 'src/utils/NodashUtil'
 import { updateFinalVote } from 'src/utils/DarCollectionUtils'
-import { binCollectionToBuckets, Bucket } from 'src/utils/BucketUtils'
+import { binCollectionToBuckets, Bucket, TypedDatasetLookupError } from 'src/utils/BucketUtils'
 import { Navigation, Notifications } from 'src/libs/utils'
 import { Storage } from 'src/libs/storage'
 import MultiDatasetVotingTab from './MultiDatasetVotingTab'
@@ -118,6 +118,21 @@ const userIsDacUser = (user: DuosUser): boolean => {
   return user.roles?.some(role => role.roleId === 2 || role.roleId === 1) ?? false
 }
 
+/**
+ * The page is still useful without the data use terms, so a failed typed lookup gives no buckets
+ * and a notification, as the legacy lookup does, instead of a redirect to the console.
+ */
+const loadBuckets = async (collection: DarCollection, dacIds: number[]): Promise<Bucket[]> => {
+  try {
+    return await binCollectionToBuckets(collection, dacIds)
+  }
+  catch (error) {
+    if (!(error instanceof TypedDatasetLookupError)) throw error
+    Notifications.showError({ text: `Error loading data use terms for datasets: ${extractError(error)}` })
+    return []
+  }
+}
+
 export default function DarCollectionReview({ adminPage = false, readOnly = false }: Readonly<DarCollectionReviewProps>) {
   usePageTitle('DAR Review')
   const params = useParams()
@@ -163,7 +178,7 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
       // Parallelize async calls
       const [researcherProfile, processedBuckets] = await Promise.all([
         User.getById(collection.createUserId),
-        binCollectionToBuckets(collection, dacIds),
+        loadBuckets(collection, dacIds),
       ])
 
       const approvedDatasetNames = getApprovedDatasetsFromLatestDar(collection || { dars: {} } as DarCollection, dacIds)

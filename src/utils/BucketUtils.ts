@@ -30,7 +30,20 @@ interface DatasetBucketTerm {
   dataUse?: DataUseSummary
 }
 
-export class TypedDatasetLookupError extends Error {}
+/**
+ * The typed dataset lookup did not give every requested dataset. `missing` means that the server
+ * answered without one or more of them, so a retry gives the same result. Otherwise the request
+ * itself failed (for example a 429 or 5xx), and a retry can succeed.
+ */
+export class TypedDatasetLookupError extends Error {
+  readonly missing: boolean
+
+  constructor(message: string, { missing, cause }: { missing: boolean, cause?: unknown }) {
+    super(message, { cause })
+    this.name = 'TypedDatasetLookupError'
+    this.missing = missing
+  }
+}
 
 export interface Bucket {
   key: string
@@ -303,11 +316,11 @@ const getTypedDatasetTerms = async (datasets: Dataset[]): Promise<DatasetBucketT
       projection: 'dataUse',
       page: { offset: 0, limit: batch.length },
     })
-    if (!result.found) throw new Error('One or more datasets could not be found')
+    if (!result.found) throw new TypedDatasetLookupError('One or more datasets could not be found', { missing: true })
     if (result.response.view !== 'datasets') throw new Error('Dataset lookup returned an unexpected view')
     const returnedIds = new Set(result.response.results.map(term => term.datasetId))
     if (result.response.results.length !== batch.length || batch.some(id => !returnedIds.has(id))) {
-      throw new Error('Dataset lookup did not return all requested datasets')
+      throw new TypedDatasetLookupError('Dataset lookup did not return all requested datasets', { missing: true })
     }
     terms.push(...result.response.results)
   }
@@ -320,7 +333,8 @@ const getDatasetTerms = async (datasets: Dataset[]): Promise<DatasetBucketTerm[]
       return await getTypedDatasetTerms(datasets)
     }
     catch (error) {
-      throw new TypedDatasetLookupError(extractError(error))
+      if (error instanceof TypedDatasetLookupError) throw error
+      throw new TypedDatasetLookupError(extractError(error), { missing: false, cause: error })
     }
   }
 

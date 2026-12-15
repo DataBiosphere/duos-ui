@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { binCollectionToBuckets, Bucket } from 'src/utils/BucketUtils'
+import { binCollectionToBuckets, Bucket, TypedDatasetLookupError } from 'src/utils/BucketUtils'
 import { isUndefined } from 'src/utils/NodashUtil'
 import { Match } from 'src/libs/ajax/Match'
 import {
@@ -447,6 +447,28 @@ describe('BucketUtils', () => {
       page: { offset: 0, limit: 1 },
     })
     expect(legacyLookup).not.toHaveBeenCalled()
+  })
+
+  it('separates missing datasets from a failed typed request', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    const datasets = [dar_collection.datasets[0]]
+    const lookup = vi.spyOn(DataSet, 'searchTyped')
+    const failure = () => binCollectionToBuckets({ datasets }).catch((error: unknown) => error)
+
+    lookup.mockResolvedValueOnce({ found: false, message: 'Not found: datasetIds' })
+    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true })
+
+    lookup.mockResolvedValueOnce({
+      found: true,
+      response: { view: 'datasets', total: 0, page: { offset: 0, limit: 1 }, results: [] },
+    })
+    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true })
+
+    const cause = new Error('Too many requests')
+    lookup.mockRejectedValueOnce(cause)
+    const error = await failure()
+    expect(error).toBeInstanceOf(TypedDatasetLookupError)
+    expect(error).toMatchObject({ message: 'Too many requests', missing: false, cause })
   })
 
   it('instantiates a collection into buckets', async () => {

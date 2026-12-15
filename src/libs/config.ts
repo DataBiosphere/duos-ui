@@ -21,7 +21,11 @@ let configPromise: Promise<ConfigType> | null = null
 
 const loadConfig = async (): Promise<ConfigType> => {
   if (!configPromise) {
-    configPromise = fetch('/config.json').then(res => res.json())
+    configPromise = fetch('/config.json').then(res => res.json()).catch((error: unknown) => {
+      // Do not keep a failed load: the next caller, such as a user's retry, must fetch again.
+      configPromise = null
+      throw error
+    })
   }
   return configPromise
 }

@@ -10,6 +10,7 @@ import { User } from 'src/libs/ajax/User'
 import { Storage } from 'src/libs/storage'
 import { Match } from 'src/libs/ajax/Match'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { Navigation, Notifications } from 'src/libs/utils'
 import { VOTE_TYPES } from 'src/utils/DarUtils'
 import { DarCollection, Dataset, DatasetTerm, DuosUser, MatchResult } from 'src/types/model'
 
@@ -48,6 +49,7 @@ vi.mock('src/libs/ajax/Match', () => ({
 vi.mock('src/libs/ajax/DataSet', () => ({
   DataSet: {
     searchDatasetIndex: vi.fn(),
+    searchTyped: vi.fn(),
   },
 }))
 
@@ -369,6 +371,22 @@ describe('DAR Review', () => {
     expect(screen.queryByText('Voting History')).not.toBeInTheDocument()
     expect(screen.queryByText('Chair Vote')).not.toBeInTheDocument()
     expect(screen.queryByText('Vote')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    { failure: 'a dataset is not found', mockLookup: () => vi.mocked(DataSet.searchTyped).mockResolvedValue({ found: false, message: 'Not found: datasetIds' }) },
+    { failure: 'the request fails', mockLookup: () => vi.mocked(DataSet.searchTyped).mockRejectedValue(new Error('Too many requests')) },
+  ])('stays on the page with a notification when the typed lookup fails because $failure', async ({ mockLookup }) => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    mockLookup()
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+    renderReview({ adminPage: false })
+
+    // The warning renders only after the page has loaded the collection.
+    expect(await screen.findByText(READ_ONLY_WARNING)).toBeInTheDocument()
+    expect(screen.getByText('Full DAR')).toBeInTheDocument()
+    expect(Notifications.showError).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('Error loading data use terms') })
+    expect(Navigation.console).not.toHaveBeenCalled()
   })
 
   it('renders Chair Vote tab (not Vote) for Admins', async () => {

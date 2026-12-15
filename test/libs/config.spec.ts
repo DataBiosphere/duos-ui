@@ -43,6 +43,20 @@ describe('Config', () => {
       expect(await Config.getConfig()).toEqual(mockConfig)
     })
 
+    it('fetches the config again after a failed load', async () => {
+      vi.resetModules()
+      const { getEnv: getFreshEnv } = await import('src/libs/config')
+      const fetchMock = vi.fn()
+        .mockRejectedValueOnce(new Error('network failure'))
+        .mockResolvedValue({ json: () => Promise.resolve(mockConfig) })
+      vi.stubGlobal('fetch', fetchMock)
+
+      await expect(getFreshEnv()).rejects.toThrow('network failure')
+      expect(await getFreshEnv()).toBe('test')
+      expect(await getFreshEnv()).toBe('test')
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
     it.each([
       ['getEnv', 'test'],
       ['getApiUrl', 'https://test.api.com'],

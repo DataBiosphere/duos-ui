@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import DucAddendum from 'src/pages/dar_application/DucAddendum'
 import { Config } from 'src/libs/config'
@@ -184,19 +184,60 @@ describe('DucAddendum', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Unable to load all requested datasets')
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  const foundFirstDataset: TypedSearchResult = {
+    found: true,
+    response: {
+      view: 'datasets',
+      total: 1,
+      page: { offset: 0, limit: 1 },
+      results: [{ datasetId: 1, dacId: 1, dac: { dacId: 1, dacName: 'DAC 0001' } }],
+    },
+  }
+
+  it('offers a retry, not a selection review, when the typed lookup fails', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped)
+      .mockRejectedValueOnce(Object.assign(new Error('Too many requests'), { response: { status: 429 } }))
+      .mockResolvedValueOnce(foundFirstDataset)
+
+    await renderDucAddendum([mockDatasets[0]])
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Try again before submitting')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Review your dataset selection')
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('DAC 0001')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
+  })
+
+  it('shows an alert with a retry when the search flag cannot be read', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockRejectedValueOnce(new Error('config.json failed'))
+    vi.mocked(DataSet.searchDatasetIndex).mockResolvedValue([])
+
+    await renderDucAddendum([mockDatasets[0]])
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Try again before submitting')
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
   })
 
   it('enables submit after the typed lookup returns every requested dataset', async () => {
     vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
-    vi.mocked(DataSet.searchTyped).mockResolvedValue({
-      found: true,
-      response: {
-        view: 'datasets',
-        total: 1,
-        page: { offset: 0, limit: 1 },
-        results: [{ datasetId: 1, dacId: 1, dac: { dacId: 1, dacName: 'DAC 0001' } }],
-      },
-    })
+    vi.mocked(DataSet.searchTyped).mockResolvedValue(foundFirstDataset)
 
     await renderDucAddendum([mockDatasets[0]])
 
