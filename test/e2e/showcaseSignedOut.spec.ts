@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { E2E_PARTNER } from './showcase/entries'
+import { stubEmptyBanners } from './support/banners'
 import { signInForShowcase } from './support/showcaseSignIn'
 import { expectSignInPage } from './support/session'
 
@@ -34,6 +35,7 @@ test('signing in from the redirect returns to the showcase, which shows its card
   // Legacy sign-in is a B2C popup, which this project has no provider for. Legacy covers the
   // redirect above and the signed-in page in showcase.spec.ts.
   test.skip(testInfo.project.name === 'legacy', 'needs the mock provider')
+  await stubEmptyBanners(page)
   await page.goto(PARTNER_LINK)
   await expectSignInPage(page, PARTNER_LINK)
   await page.getByRole('button', { name: 'Sign In', exact: true }).click()
