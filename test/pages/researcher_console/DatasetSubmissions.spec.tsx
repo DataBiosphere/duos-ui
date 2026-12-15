@@ -11,8 +11,6 @@ import { useLibraryPageState } from 'src/hooks/useLibraryPageState'
 import { Notifications } from 'src/libs/utils'
 import { DuosUser } from 'src/types/model'
 import { GridColDef } from '@mui/x-data-grid'
-import { isTypedSearchEnabled } from 'src/libs/config'
-import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 
 // Capture the delete handler passed from DatasetSubmissions to makeSubmissionColumns
 let capturedOnDelete: ((term: { datasetId: number, datasetName: string }) => void) | null = null
@@ -26,10 +24,12 @@ vi.mock('src/components/data_library/columns/submissionColumns', () => ({
 
 // Capture handleTabChange passed to LibraryPageShell so we can invoke it in tests
 let capturedHandleTabChange: ((tab: AssetType) => void) | null = null
+let capturedGridColumns: GridColDef[] | undefined
 
 vi.mock('src/components/data_library/LibraryPageShell', () => ({
-  default: ({ header, pageState }: { header: React.ReactNode, pageState: { handleTabChange: (tab: AssetType) => void } }) => {
+  default: ({ header, pageState, gridExtras }: { header: React.ReactNode, pageState: { handleTabChange: (tab: AssetType) => void }, gridExtras?: { extraColumns?: GridColDef[] } }) => {
     capturedHandleTabChange = pageState.handleTabChange
+    capturedGridColumns = gridExtras?.extraColumns
     return <div data-testid="library-shell">{header}</div>
   },
 }))
@@ -69,11 +69,6 @@ vi.mock('src/libs/ajax/DataSet', () => ({
   DataSet: {
     deleteDataset: vi.fn(),
   },
-}))
-
-vi.mock('src/libs/config', async importOriginal => ({
-  ...await importOriginal<typeof import('src/libs/config')>(),
-  isTypedSearchEnabled: vi.fn(),
 }))
 
 vi.mock('src/libs/storage', () => ({
@@ -119,7 +114,6 @@ describe('DatasetSubmissions', () => {
     capturedOnDelete = null
     capturedHandleTabChange = null
     vi.mocked(Storage.getCurrentUser).mockReturnValue(baseUser)
-    vi.mocked(isTypedSearchEnabled).mockResolvedValue(false)
   })
 
   // ── Rendering ──────────────────────────────────────────────────────────────
@@ -139,18 +133,6 @@ describe('DatasetSubmissions', () => {
     expect(screen.getByLabelText('search')).toHaveAttribute('maxLength', '1000')
   })
 
-  it('keeps the Dataset Submitter sortable while the typed search is off', async () => {
-    renderComponent()
-    await waitFor(() => expect(isTypedSearchEnabled).toHaveBeenCalled())
-    expect(makeSubmissionColumns).toHaveBeenLastCalledWith(expect.any(Function), { submitterSortable: true })
-  })
-
-  it('stops the Dataset Submitter sort while the typed search is on', async () => {
-    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
-    renderComponent()
-    await waitFor(() => expect(makeSubmissionColumns).toHaveBeenLastCalledWith(expect.any(Function), { submitterSortable: false }))
-  })
-
   it('renders the ADD DATASET button', () => {
     renderComponent()
     expect(screen.getByRole('button', { name: /ADD DATASET/i })).toBeInTheDocument()
@@ -159,7 +141,15 @@ describe('DatasetSubmissions', () => {
   // This page's Submitter/Status/Delete columns live on the Datasets tab, so it must land there.
   it('does not ask for a default tab, leaving the hook on Datasets', () => {
     renderComponent()
-    expect(vi.mocked(useLibraryPageState)).toHaveBeenCalledWith(expect.anything())
+    expect(vi.mocked(useLibraryPageState)).toHaveBeenCalledWith(expect.anything(), undefined, expect.anything())
+  })
+
+  // The hook checks a sort from the URL against the grid's columns, so it needs the same ones.
+  it('gives the hook the submission columns it gives the Datasets grid', () => {
+    renderComponent()
+    const extraColumnsByTab = vi.mocked(useLibraryPageState).mock.calls.at(-1)?.[2]
+    expect(capturedGridColumns).toBeDefined()
+    expect(extraColumnsByTab?.[AssetType.DATASETS]).toBe(capturedGridColumns)
   })
 
   it('does not render the Signing Official approval reminder — that is Data Library only', () => {

@@ -24,6 +24,16 @@ const LoadingOverlay = () => (
   </Box>
 )
 
+/** A page's extra columns replace the asset's columns of the same field and follow the rest. */
+export const mergeGridColumns = (base: GridColDef[], extraColumns?: GridColDef[]): GridColDef[] => {
+  if (!extraColumns || extraColumns.length === 0) return base
+  const extraFields = new Set(extraColumns.map(c => c.field))
+  return [
+    ...base.filter(col => !extraFields.has(col.field)),
+    ...extraColumns,
+  ]
+}
+
 interface LibraryDataGridExtendedProps extends LibraryDataGridProps {
   extraColumns?: GridColDef[]
   checkboxSelection?: boolean
@@ -51,15 +61,13 @@ export const LibraryDataGrid: React.FC<LibraryDataGridExtendedProps> = ({
 }) => {
   const asset = assetRegistry[assetType]
 
-  const columns = useMemo(() => {
-    const base = asset.makeColumns({ exportableDatasets, radarEnabledDatasetIds, soApprovalModelByDatasetId, selectedDatasetIds })
-    if (!extraColumns || extraColumns.length === 0) return base
-    const extraFields = new Set(extraColumns.map(c => c.field))
-    return [
-      ...base.filter(col => !extraFields.has(col.field)),
-      ...extraColumns,
-    ]
-  }, [asset, exportableDatasets, radarEnabledDatasetIds, soApprovalModelByDatasetId, selectedDatasetIds, extraColumns])
+  const columns = useMemo(
+    () => mergeGridColumns(
+      asset.makeColumns({ exportableDatasets, radarEnabledDatasetIds, soApprovalModelByDatasetId, selectedDatasetIds }),
+      extraColumns,
+    ),
+    [asset, exportableDatasets, radarEnabledDatasetIds, soApprovalModelByDatasetId, selectedDatasetIds, extraColumns],
+  )
 
   const getRowId = (row: LibraryRow) => asset.getRowId(row)
 

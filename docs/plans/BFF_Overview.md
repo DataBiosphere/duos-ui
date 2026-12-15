@@ -121,6 +121,7 @@ directory.
 | [011](#adr-011--one-identity-per-browser-cross-tab-account-switching-reloads-the-stale-tab) | One identity per browser: cross-tab account switching reloads the stale tab | 4 |
 | [012](#adr-012--session-cookie-is-samesitelax-with-csrf-tokens-closing-the-gap) | Session cookie is `SameSite=Lax`, with CSRF tokens closing the gap | 1, 2–4 |
 | [013](#adr-013--security-headers-and-a-content-security-policy-derived-from-runtime-config) | Security headers, and a CSP derived from runtime config | 5 |
+| [014](#adr-014--the-bff-signs-in-to-postgresql-with-its-own-session-only-role) | The BFF signs in to PostgreSQL with its own session-only role (addendum to 001) | 1, 6 |
 
 ### ADR-001 — PostgreSQL-backed sessions via `@fastify/session`
 
@@ -318,6 +319,65 @@ One catch worth knowing before anyone flips it: the deployed httpd sidecar
 replaces the enforcing header with its own, so until the `terra-helmfile` change
 in story 5-F4 lands, the env var changes nothing a browser acts on. The
 report-only header passes through untouched, which is what makes that quiet.
+
+### ADR-014 — The BFF signs in to PostgreSQL with its own session-only role
+
+An addendum to [ADR-001](#adr-001--postgresql-backed-sessions-via-fastifysession),
+added after Phase 5 ([DT-4507](https://broadworkbench.atlassian.net/browse/DT-4507)).
+Rollout is in progress: until it completes in an environment, the BFF there
+still signs in as `consent`.
+
+ADR-001 put the session store in the Consent database, and Phase 0 delivered
+Consent's own database credential (`consent-postgres-creds`) to the BFF. That
+role owns the Consent tables, so a BFF that reads and writes two tables held a
+connection that could read all of them. The gap becomes concrete when Consent
+moves search from Elasticsearch to a PostgreSQL table that the same role owns
+(Consent `docs/plans/elasticsearch-to-postgresql-plan.md`, question OPEN-13).
+
+The BFF therefore gets its own role, `duos_bff`, with its own secret
+(`duos-bff-postgres-creds`), delivered through the same `DUOS_DB_USER` /
+`DUOS_DB_PASSWORD` variables. No server code changes. The procedure, its
+checks and the rollback are in the Consent repository:
+`docs/plans/bff-session-role-runbook.md`.
+
+- **Two tables, not one.** The role has `SELECT`, `INSERT`, `UPDATE` and
+  `DELETE` on `user_sessions`, and `SELECT`, `INSERT` and `UPDATE` on
+  `user_session_audit`. Those are its only table privileges, but not the
+  whole grant set: it also needs `CONNECT` on the `consent` database and
+  `USAGE` on the `consent` schema, without which no table in that schema
+  resolves whatever the table grants say. The audit grants are required: the audit triggers run
+  with the caller's rights, and `stampAuditRecord` in
+  `server/src/auth/logout.ts` updates `end_reason` directly. Without them
+  sign-in fails, and the logout stamp fails silently because that update is
+  best-effort. Making the trigger functions `SECURITY DEFINER` and moving the
+  logout stamp behind a function would allow a one-table role; that was
+  rejected for now because it needs Consent changesets and a server change for
+  little gain, since the audit rows stay writable either way.
+- **Unqualified table names depend on the role's `search_path`.** The store,
+  the active-session gauge and the trigger functions name tables without a
+  schema. On the Cloud SQL instances the tables are in the `consent` schema,
+  which the `consent` role finds through the default `"$user"` entry and
+  `duos_bff` does not. The runbook sets `search_path = consent, pg_temp` on
+  the role rather than schema-qualifying the SQL. Unqualified names keep
+  working wherever the BFF signs in as the role that owns the tables,
+  whichever schema holds them: the local Consent stack in `DEVNOTES.md`
+  (the `consent` schema, found through `"$user"` as in the deployed
+  environments), the bundled local database and CI (the default schema),
+  and BEEs.
+- **A new table the BFF needs is now a deployment step.** A query against any
+  other table fails with `permission denied` in dev, staging and prod until
+  the grant is added there (runbook, Maintenance). It still succeeds locally,
+  in CI and in BEEs, which keep Consent's credential, so tests do not catch a
+  missing grant.
+- **Rotation is the BFF's own.** The password is independent of Consent's, is
+  set with `psql`'s `\password` so that only the SCRAM verifier reaches the
+  server (the FIPS Node runtime cannot do MD5), and is rotated with the
+  runbook's sequence because Reloader restarts the pods when the synced secret
+  changes.
+
+Residual risk: the role can still rewrite and delete session rows and rewrite
+audit rows, which is inherent in a store that the BFF owns. The session purge
+jobs keep running as `consent`.
 
 ### Decisions not tracked as ADRs
 

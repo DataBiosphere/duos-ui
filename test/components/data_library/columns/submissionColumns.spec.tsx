@@ -1,15 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 
-const submitter = (options?: { submitterSortable?: boolean }) =>
-  makeSubmissionColumns(vi.fn(), options).find(column => column.field === 'datasetSubmitter')!
+const column = (field: string) => makeSubmissionColumns(vi.fn()).find(c => c.field === field)
 
-describe('makeSubmissionColumns', () => {
-  it('sorts by the Dataset Submitter by default', () => {
-    expect(submitter().sortable).toBe(true)
-  })
-
-  it('does not sort by the Dataset Submitter when told not to', () => {
-    expect(submitter({ submitterSortable: false }).sortable).toBe(false)
+describe('submissionColumns — sorting', () => {
+  // The Submissions grid sorts on the server and sends the column's field as the sort field. The
+  // search has no field of either name, so a sort on either column would fail the request.
+  it.each(['datasetSubmitter', 'datasetCustodian'])('does not sort the %s column', (field) => {
+    expect(column(field)).toBeDefined()
+    expect(column(field)?.sortable).toBe(false)
   })
 })
