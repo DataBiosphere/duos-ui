@@ -32,6 +32,9 @@ export const makeStudyColumns = (): GridColDef<StudyAggregation>[] => [
     headerName: 'Phenotype',
     flex: 1,
     minWidth: 150,
+    // The Studies search sorts only by name, participants and datasets (studyAsset), so this
+    // column can't be sorted.
+    sortable: false,
     renderCell: (params) => {
       const text = params.value || ''
       return (
@@ -53,6 +56,7 @@ export const makeStudyColumns = (): GridColDef<StudyAggregation>[] => [
     field: 'species',
     headerName: 'Species',
     width: 120,
+    sortable: false,
     renderCell: (params) => {
       const text = params.value || ''
       return (
@@ -74,6 +78,7 @@ export const makeStudyColumns = (): GridColDef<StudyAggregation>[] => [
     field: 'piName',
     headerName: 'PI Name',
     width: 150,
+    sortable: false,
     renderCell: (params) => {
       const text = params.value || ''
       return (
@@ -96,6 +101,7 @@ export const makeStudyColumns = (): GridColDef<StudyAggregation>[] => [
     headerName: 'Data Custodian',
     flex: 1,
     minWidth: 150,
+    sortable: false,
     valueGetter: (_value, row) => row.dataCustodianEmail?.join(', ') || '',
     renderCell: (params) => {
       const emails = params.row.dataCustodianEmail || []
