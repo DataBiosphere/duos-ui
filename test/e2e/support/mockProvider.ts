@@ -3,6 +3,7 @@ import { test as base, expect } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { Scenario, ScenarioStats, ScenarioUpdate } from '../mocks/scenarios'
 import { MOCK_CONTROL_PATH, MOCK_OIDC_ORIGIN } from '../mocks/settings'
+import { stubEmptyBanners } from './banners'
 
 /**
  * Spec helpers for the mock OIDC provider and the mock Consent upstream
@@ -12,7 +13,8 @@ import { MOCK_CONTROL_PATH, MOCK_OIDC_ORIGIN } from '../mocks/settings'
  * The `mockScenario` fixture gives each test a scenario of its own, so parallel
  * workers never share a control. It intercepts the browser's navigation to the
  * mock's `/authorize` and appends `scenario=<key>`; the provider carries the key
- * into the tokens from there. See test/e2e/mocks/scenarios.ts.
+ * into the tokens from there. See test/e2e/mocks/scenarios.ts. It also empties the
+ * banner feed, so that no live banner moves the page under a click.
  */
 
 export class MockScenario {
@@ -63,6 +65,7 @@ export const test = base.extend<MockFixtures>({
   mockScenario: async ({ page, request }, provideScenario) => {
     const scenario = new MockScenario(request)
     await scenario.configure()
+    await stubEmptyBanners(page)
     // Only the navigation to /authorize is changed. `state`, `code_challenge`
     // and every other parameter the BFF set reach the provider untouched.
     await page.route(url => url.origin === MOCK_OIDC_ORIGIN && url.pathname === '/authorize', async (route) => {
