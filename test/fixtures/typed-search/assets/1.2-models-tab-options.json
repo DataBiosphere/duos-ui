@@ -12,7 +12,10 @@
       { "key": "modelFormat", "size": 10000 },
       { "key": "modelLicense", "size": 10000 },
       { "key": "modelCloud", "size": 10000 },
-      { "key": "modelTags", "size": 10000 }
+      { "key": "modelTags", "size": 10000 },
+      { "key": "modelAccessManagement", "size": 10000 },
+      { "key": "modelDataUse", "size": 10000 },
+      { "key": "modelDataUseModifiers", "size": 10000 }
     ],
     "page": { "offset": 0, "limit": 0 }
   },
@@ -27,7 +30,10 @@
         "modelFormat": [ {"value": "ONNX", "count": 5}, {"value": "PyTorch", "count": 4} ],
         "modelLicense": [ {"value": "MIT", "count": 6}, {"value": "Apache-2.0", "count": 3} ],
         "modelCloud": [ {"value": "GCP", "count": 8}, {"value": "AWS", "count": 2} ],
-        "modelTags": [ {"value": "cardiology", "count": 7} ]
+        "modelTags": [ {"value": "cardiology", "count": 7} ],
+        "modelAccessManagement": [ {"value": "controlled", "count": 6}, {"value": "open", "count": 2} ],
+        "modelDataUse": [ {"value": "GRU", "count": 4}, {"value": "HMB", "count": 2} ],
+        "modelDataUseModifiers": [ {"value": "NPU", "count": 3}, {"value": "COL", "count": 2} ]
       }
     }
   }

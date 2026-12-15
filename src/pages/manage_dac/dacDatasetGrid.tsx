@@ -2,6 +2,8 @@ import React from 'react'
 import { Link } from 'react-router'
 import { GridColDef } from '@mui/x-data-grid'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import { fetchTypedDacDataUse } from 'src/components/dac_dataset_table/typedDacDatasets'
 import { DATA_USE_GRID_COLUMN } from 'src/components/dataUseGridColumn'
 import { validateHttpUrl } from 'src/utils/UrlUtils'
 import type { Dataset, DatasetProperty, DataUseSummary } from 'src/types/model'
@@ -25,6 +27,9 @@ export const DATA_USE_LOAD_ERROR = 'Failed to load data use limitations.'
 
 /** Data use read from the search index, so chips match the Data Library and DAC Datasets */
 export const fetchIndexedDataUse = async (dacId: number, signal: AbortSignal): Promise<Map<number, DataUseSummary>> => {
+  if (await isTypedSearchEnabled()) {
+    return fetchTypedDacDataUse(dacId, signal)
+  }
   const query = { from: 0, size: 10000, query: { terms: { dacId: [dacId] } } } as unknown as ElasticsearchQuery
   const terms = await DataSet.searchDatasetIndex(query, { signal })
   return new Map(terms.map(term => [term.datasetId, term.dataUse]))
