@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { binCollectionToBuckets, Bucket } from 'src/utils/BucketUtils'
+import { binCollectionToBuckets, Bucket, TypedDatasetLookupError } from 'src/utils/BucketUtils'
 import { isUndefined } from 'src/utils/NodashUtil'
 import { Match } from 'src/libs/ajax/Match'
 import {
@@ -14,6 +14,8 @@ import {
   Study,
 } from 'src/types/model'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { Notifications } from 'src/libs/utils'
+import typedDarReview from '../fixtures/typed-search/datasets/1.7-dar-review.json'
 
 // ─── Fixture factories ────────────────────────────────────────────────────────
 
@@ -384,6 +386,116 @@ describe('BucketUtils', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('uses typed data-use summaries and DAC names in DAR and DUC buckets', async () => {
+    const fixtureRows = typedDarReview.response.body.results
+    const rows = [fixtureRows[0], { ...fixtureRows[1], dacId: 5, dac: { dacId: 5, dacName: 'Second DAC' } }]
+    const datasets = rows.map(row => ({ ...dar_collection.datasets[0], datasetId: row.datasetId, dacId: row.dacId }))
+    const lookup = vi.spyOn(DataSet, 'searchTyped').mockResolvedValue({
+      found: true,
+      response: { ...typedDarReview.response.body, view: 'datasets', results: structuredClone(rows) },
+    })
+    const legacyLookup = vi.spyOn(DataSet, 'searchDatasetIndex')
+
+    const buckets = await binCollectionToBuckets({ datasets }, [], { typedSearch: true })
+
+    expect(lookup).toHaveBeenCalledExactlyOnceWith({
+      view: 'datasets',
+      scope: { datasetIds: [101, 102] },
+      projection: 'dataUse',
+      page: { offset: 0, limit: 2 },
+    })
+    expect(buckets.map(bucket => bucket.dacs?.[0].dacName)).toEqual(['Broad DAC', 'Second DAC'])
+    expect(buckets[0].dataUses?.map(term => term.description)).toEqual([
+      'Health/medical/biomedical research',
+      'Not-for-profit use only',
+    ])
+    expect(legacyLookup).not.toHaveBeenCalled()
+  })
+
+  it('uses bounded typed batches and discards partial results when a batch returns not found', async () => {
+    const ids = Array.from({ length: 10000 }, (_, index) => index + 1)
+    const datasets = [...ids, 10001].map(datasetId => ({ ...dar_collection.datasets[0], datasetId }))
+    const lookup = vi.spyOn(DataSet, 'searchTyped')
+      .mockResolvedValueOnce({
+        found: true,
+        response: {
+          view: 'datasets',
+          total: ids.length,
+          page: { offset: 0, limit: ids.length },
+          results: ids.map(datasetId => ({ datasetId })),
+        },
+      })
+      .mockResolvedValueOnce({ found: false, message: 'Not found: datasetIds' })
+    const legacyLookup = vi.spyOn(DataSet, 'searchDatasetIndex')
+    await expect(binCollectionToBuckets({ datasets }, [], { typedSearch: true })).rejects.toThrow('One or more datasets could not be found')
+
+    expect(lookup).toHaveBeenNthCalledWith(1, {
+      view: 'datasets',
+      scope: { datasetIds: ids },
+      projection: 'dataUse',
+      page: { offset: 0, limit: 10000 },
+    })
+    expect(lookup).toHaveBeenNthCalledWith(2, {
+      view: 'datasets',
+      scope: { datasetIds: [10001] },
+      projection: 'dataUse',
+      page: { offset: 0, limit: 1 },
+    })
+    expect(legacyLookup).not.toHaveBeenCalled()
+  })
+
+  it('separates missing datasets from a failed typed request', async () => {
+    const datasets = [dar_collection.datasets[0]]
+    const lookup = vi.spyOn(DataSet, 'searchTyped')
+    const failure = () => binCollectionToBuckets({ datasets }, [], { typedSearch: true }).catch((error: unknown) => error)
+
+    lookup.mockResolvedValueOnce({ found: false, message: 'Not found: datasetIds' })
+    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true })
+
+    lookup.mockResolvedValueOnce({
+      found: true,
+      response: { view: 'datasets', total: 0, page: { offset: 0, limit: 1 }, results: [] },
+    })
+    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true })
+
+    // Every dataset is present, so the user's selection is not the problem.
+    const duplicate = { datasetId: datasets[0].datasetId }
+    lookup.mockResolvedValueOnce({
+      found: true,
+      response: { view: 'datasets', total: 2, page: { offset: 0, limit: 1 }, results: [duplicate, duplicate] },
+    })
+    expect(await failure()).toMatchObject({ missing: false, retryWaitSeconds: 0 })
+
+    lookup.mockRejectedValueOnce(Object.assign(new Error('slow down'), { response: { status: 429 } }))
+    expect(await failure()).toMatchObject({ missing: false, retryWaitSeconds: 60 })
+
+    const cause = Object.assign(new Error('Too many requests'), { response: { status: 429, retryAfterSeconds: 7 } })
+    lookup.mockRejectedValueOnce(cause)
+    const error = await failure()
+    expect(error).toBeInstanceOf(TypedDatasetLookupError)
+    expect(error).toMatchObject({ message: 'Too many requests', missing: false, retryWaitSeconds: 7, cause })
+  })
+
+  it('asks for a repeated dataset once in the typed lookup', async () => {
+    const dataset = dar_collection.datasets[0]
+    const lookup = vi.spyOn(DataSet, 'searchTyped').mockResolvedValue({
+      found: true,
+      response: { view: 'datasets', total: 1, page: { offset: 0, limit: 1 }, results: [{ datasetId: dataset.datasetId }] },
+    })
+
+    await binCollectionToBuckets({ datasets: [dataset, dataset] }, [], { typedSearch: true })
+
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ scope: { datasetIds: [dataset.datasetId] } }))
+  })
+
+  it('notifies and gives no buckets when the Elasticsearch lookup fails', async () => {
+    vi.spyOn(DataSet, 'searchDatasetIndex').mockRejectedValue(new Error('Server error'))
+    const showError = vi.spyOn(Notifications, 'showError').mockImplementation(() => {})
+
+    expect(await binCollectionToBuckets({ datasets: [dar_collection.datasets[0]] })).toEqual([])
+    expect(showError).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('Error loading Dataset Term information') })
   })
 
   it('instantiates a collection into buckets', async () => {
