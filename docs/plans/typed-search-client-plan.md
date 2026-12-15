@@ -153,7 +153,7 @@ type TypedSearchResult<TRow> =
 
 - Copy the fixtures of consent, `src/test/resources/fixtures/typed-search/`, to
   `test/fixtures/typed-search/`: the `README.md` and the folders `datasets/`, `studies/`,
-  `assets/` and `counts/` (95 files, 2,132 lines at consent commit `62fcbb7d4`). Each file is one
+  `assets/` and `counts/` (100 files, 2,339 lines at consent commit `81c145b86`). Each file is one
   example: a user, a request, and a response with its status.
 - Do not copy `registry/` and `self-test/`. The README of consent says that they are not fixtures:
   they serve the request checks of the consent tests.
@@ -178,7 +178,7 @@ type TypedSearchResult<TRow> =
 - The mock gives the message of the fixture, `Not found: <scope key>` for a 404, not a message
   that a spec makes up. A review of slice 2 asked for the specs to use the messages of the
   contract (#4210).
-- The fixtures at the commit of `SOURCE.md` have four statuses: 200 (54 files), 400 (25), 403 (3)
+- The fixtures at the commit of `SOURCE.md` have four statuses: 200 (58 files), 400 (26), 403 (3)
   and 404 (12). The 400 fixtures hold requests that break the contract on purpose. They are not
   typed requests, and the test does not check their shape. The 403 fixtures are valid typed
   requests: the server refuses them for the role of the user, not for their shape.

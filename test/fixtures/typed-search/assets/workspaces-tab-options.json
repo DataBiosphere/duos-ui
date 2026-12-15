@@ -1,0 +1,36 @@
+{
+  "example": "assets, option lists of the Workspaces tab",
+  "source": "docs/plans/typed-search-assets-registry.md#5-facet-keys",
+  "user": { "roles": ["RESEARCHER"] },
+  "request": {
+    "view": "assets",
+    "assetType": "workspaces",
+    "scope": { "library": null },
+    "facets": [
+      { "key": "workspaceTools", "size": 10000 },
+      { "key": "workspacePlatform", "size": 10000 },
+      { "key": "workspaceCloud", "size": 10000 },
+      { "key": "workspaceAccessManagement", "size": 10000 },
+      { "key": "workspaceDataUse", "size": 10000 },
+      { "key": "workspaceDataUseModifiers", "size": 10000 }
+    ],
+    "page": { "offset": 0, "limit": 0 }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "view": "assets",
+      "total": 5,
+      "page": { "offset": 0, "limit": 0 },
+      "results": [],
+      "facets": {
+        "workspaceTools": [ {"value": "Jupyter", "count": 4}, {"value": "RStudio", "count": 2} ],
+        "workspacePlatform": [ {"value": "Terra", "count": 5} ],
+        "workspaceCloud": [ {"value": "GCP", "count": 4}, {"value": "Azure", "count": 1} ],
+        "workspaceAccessManagement": [ {"value": "controlled", "count": 3}, {"value": "open", "count": 1} ],
+        "workspaceDataUse": [ {"value": "GRU", "count": 2}, {"value": "DS", "count": 1} ],
+        "workspaceDataUseModifiers": [ {"value": "NPU", "count": 2}, {"value": "COL", "count": 1}, {"value": "IRB", "count": 1} ]
+      }
+    }
+  }
+}

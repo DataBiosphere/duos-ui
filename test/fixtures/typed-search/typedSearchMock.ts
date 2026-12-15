@@ -231,3 +231,12 @@ export const mockSearchTyped = (fixture: TypedSearchFixture): typeof DataSet.sea
     if (fixture.status === 404 && isNotFound(request, fixture.body)) return { found: false, message: fixture.body.message }
     throw adapterError(fixture.status, fixture.body)
   }) as typeof DataSet.searchTyped
+
+/**
+ * The fixture with a `total` equal to the rows it shows. An example shows a few rows of a larger
+ * total, so a caller that reads every page would otherwise ask again for the rows it lacks.
+ */
+export const asWholeResult = (fixture: TypedSearchFixture): TypedSearchFixture =>
+  fixture.status === 200 && 'results' in fixture.body
+    ? { ...fixture, body: { ...fixture.body, total: fixture.body.results.length } }
+    : fixture
