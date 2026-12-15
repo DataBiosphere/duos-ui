@@ -11,7 +11,7 @@ import { DatasetTerm } from 'src/types/model'
 import {
   TypedSearchFacetRequest,
   TypedSearchFacetValue,
-  TypedSearchRequest,
+  TypedSearchRowsRequest,
   TypedSearchRowsResponse,
   TYPED_SEARCH_MAX_TEXT_LENGTH,
 } from 'src/types/typedSearch'
@@ -34,7 +34,7 @@ export const buildTypedDatasetsRequest = (
   queryTerm: string,
   pagination: PaginationState,
   sort?: SortState,
-): TypedSearchRequest => {
+): TypedSearchRowsRequest => {
   const typedFilters = toTypedFilters(filters)
   const typedSort = toTypedSort('datasets', sort)
   return {
@@ -48,7 +48,7 @@ export const buildTypedDatasetsRequest = (
 }
 
 /** The facet metadata: every facet of the library page, with no row and no filter. */
-export const buildTypedFacetMetadataRequest = (libraryConfig: LibraryVersionNew): TypedSearchRequest => ({
+export const buildTypedFacetMetadataRequest = (libraryConfig: LibraryVersionNew): TypedSearchRowsRequest => ({
   view: 'datasets',
   scope: toTypedScope(libraryConfig),
   facets: DATASET_FACETS.map(({ key, size }) => (size === undefined ? { key } : { key, size })),
@@ -67,7 +67,7 @@ export const facetsToAggregations = (
     ]))
 
 /** One page of the view of `request`, which must have a scope without a target. */
-export const searchTypedRows = async <TRow>(request: TypedSearchRequest): Promise<TypedSearchRowsResponse<TRow>> => {
+export const searchTypedRows = async <TRow>(request: TypedSearchRowsRequest): Promise<TypedSearchRowsResponse<TRow>> => {
   const result = await DataSet.searchTyped<TRow>(request)
   // The library and owned scopes name no target, so the client never answers "not found" for them.
   if (!result.found || result.response.view !== request.view) {
@@ -76,9 +76,9 @@ export const searchTypedRows = async <TRow>(request: TypedSearchRequest): Promis
   return result.response as TypedSearchRowsResponse<TRow>
 }
 
-const searchDatasets = (request: TypedSearchRequest) => searchTypedRows<DatasetTerm>(request)
+const searchDatasets = (request: TypedSearchRowsRequest) => searchTypedRows<DatasetTerm>(request)
 
-export const fetchTypedDatasetsPage = async (request: TypedSearchRequest): Promise<LibraryPage> => {
+export const fetchTypedDatasetsPage = async (request: TypedSearchRowsRequest): Promise<LibraryPage> => {
   const response = await searchDatasets(request)
   return { items: response.results, total: response.total, aggregations: facetsToAggregations(response.facets) }
 }
