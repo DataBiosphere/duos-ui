@@ -66,14 +66,17 @@ export const facetsToAggregations = (
       { buckets: facets[key].map(({ value, count }) => ({ key: value, doc_count: count })) },
     ]))
 
-const searchDatasets = async (request: TypedSearchRequest): Promise<TypedSearchRowsResponse<DatasetTerm>> => {
-  const result = await DataSet.searchTyped<DatasetTerm>(request)
+/** One page of the view of `request`, which must have a scope without a target. */
+export const searchTypedRows = async <TRow>(request: TypedSearchRequest): Promise<TypedSearchRowsResponse<TRow>> => {
+  const result = await DataSet.searchTyped<TRow>(request)
   // The library and owned scopes name no target, so the client never answers "not found" for them.
-  if (!result.found || result.response.view !== 'datasets') {
-    throw new Error('The typed search returned no datasets page')
+  if (!result.found || result.response.view !== request.view) {
+    throw new Error(`The typed search returned no ${request.view} page`)
   }
-  return result.response
+  return result.response as TypedSearchRowsResponse<TRow>
 }
+
+const searchDatasets = (request: TypedSearchRequest) => searchTypedRows<DatasetTerm>(request)
 
 export const fetchTypedDatasetsPage = async (request: TypedSearchRequest): Promise<LibraryPage> => {
   const response = await searchDatasets(request)
