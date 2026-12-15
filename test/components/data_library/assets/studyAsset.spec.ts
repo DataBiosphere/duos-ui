@@ -124,3 +124,42 @@ describe('studyAsset.transformResponse', () => {
     expect(page.items[0]).toMatchObject({ modelCount: 0, workspaceCount: 0 })
   })
 })
+
+// A sortable column whose sort the search ignores shows a sort arrow over rows in study-ID order
+// (DT-4701). Each sortable column must change the studies aggregation in both directions.
+describe('studyAsset columns', () => {
+  const sortableFields = studyAsset.makeColumns()
+    .filter(column => column.sortable !== false)
+    .map(column => column.field)
+
+  it('lets the grid sort only the fields the search sorts', () => {
+    expect([...sortableFields].sort()).toEqual(['datasetCount', 'studyName', 'totalParticipants'])
+  })
+
+  // The aggregation field each sortable column orders the studies by.
+  const orderedBy = (agg: unknown, order: string) => {
+    const terms = (agg as TermsAggregation).terms
+    if (terms?.order) return terms.order
+    const [first] = (agg as CompositeAggregation).composite.sources
+    const [name] = Object.keys(first)
+    const source = (first as Record<string, { terms: { field: string, order?: string } }>)[name].terms
+    return { [source.field]: source.order ?? order }
+  }
+  const expectedKey: Record<string, string> = {
+    studyName: 'study.studyName.keyword',
+    totalParticipants: 'total_participants',
+    datasetCount: 'dataset_count',
+  }
+
+  it.each(sortableFields.flatMap(field => [[field, 'asc'], [field, 'desc']] as const))(
+    'sorts the studies by %s, %s',
+    (field, order) => {
+      const sorted = buildStudiesAgg(pagination, { field, order })
+      expect(orderedBy(sorted, 'unset')).toEqual({ [expectedKey[field]]: order })
+    },
+  )
+
+  it.each(['phenotype', 'species', 'piName', 'dataCustodianEmail'])('cannot sort %s', (field) => {
+    expect(studyAsset.makeColumns().find(column => column.field === field)?.sortable).toBe(false)
+  })
+})
