@@ -178,7 +178,7 @@ type TypedSearchResult<TRow> =
 - The mock gives the message of the fixture, `Not found: <scope key>` for a 404, not a message
   that a spec makes up. A review of slice 2 asked for the specs to use the messages of the
   contract (#4210).
-- The fixtures at the commit of `SOURCE.md` have four statuses: 200 (54 files), 400 (25), 403 (3)
+- The fixtures at the commit of `SOURCE.md` have four statuses: 200 (58 files), 400 (26), 403 (3)
   and 404 (12). The 400 fixtures hold requests that break the contract on purpose. They are not
   typed requests, and the test does not check their shape. The 403 fixtures are valid typed
   requests: the server refuses them for the role of the user, not for their shape.
