@@ -150,13 +150,19 @@ Before you run it:
    |---|---|---|---|
    | 1 | Local Consent stack | Start the `consent` compose stack. Its `sqlproxy` publishes the port already. | Set the `DUOS_DB_*` values from [method 2](#method-2-docker-compose-with-a-local-consent-stack). |
    | 2 | Bundled Postgres | `docker compose --env-file .env.local up -d db` | Put the dump from [method 3](#method-3-docker-compose-with-the-bundled-postgres) in place. |
-   | 3 | Remote dev database | `docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d cloudsql-proxy` | Do the prerequisites from [method 4](#method-4-docker-compose-with-the-remote-dev-database). |
+   | 3 | Remote dev database | Start the proxy alone. See the command below this table. | Do the prerequisites from [method 4](#method-4-docker-compose-with-the-remote-dev-database). |
 
    > **WARNING:** with the remote dev database, the BFF writes `user_sessions` rows into the
    > **shared dev database**, as method 4 does.
 
-   For the remote dev database, connect to the non-split Broad VPN first. Then make sure that the
-   proxy is up before you sign in:
+   For the remote dev database, connect to the non-split Broad VPN first. Then start the proxy
+   alone, without `app` and `proxy`:
+
+   ```shell
+   docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml up -d cloudsql-proxy
+   ```
+
+   Make sure that the proxy is up before you sign in:
 
    ```shell
    docker compose --env-file .env.local -f docker-compose.yaml -f docker-compose.cloudsql.yaml ps cloudsql-proxy
