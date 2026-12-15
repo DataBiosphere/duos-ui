@@ -3,7 +3,7 @@
 The `README.md` and the folders `datasets/`, `studies/`, `assets/` and `counts/` are a copy,
 without a change, of `src/test/resources/fixtures/typed-search/` in
 [consent](https://github.com/DataBiosphere/consent) at commit
-`62fcbb7d4b0e8ef67ff5e890781e45fe1d006eae`.
+`81c145b86150f9888ad8e7d7ebab460f366ce93e`.
 
 The folders `registry/` and `self-test/` of consent are not copied: they are not fixtures, and
 only the consent tests read them.
@@ -23,7 +23,7 @@ the copy is the same. It does not compare the TypeScript files of this folder, w
 
 ```bash
 tmp=$(mktemp -d)
-git -C ../consent archive 62fcbb7d4b0e8ef67ff5e890781e45fe1d006eae src/test/resources/fixtures/typed-search \
+git -C ../consent archive 81c145b86150f9888ad8e7d7ebab460f366ce93e src/test/resources/fixtures/typed-search \
   | tar -x -C "$tmp" --strip-components=5
 diff -r -x registry -x self-test -x SOURCE.md -x '*.ts' "$tmp" test/fixtures/typed-search
 ```
