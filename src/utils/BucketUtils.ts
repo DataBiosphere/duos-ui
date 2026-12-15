@@ -18,7 +18,7 @@ import {
   Vote,
 } from 'src/types/model'
 import { Notifications } from 'src/libs/utils'
-import { extractError } from 'src/utils/ErrorUtils'
+import { extractError, extractStatus } from 'src/utils/ErrorUtils'
 import { ControlledAccessType } from 'src/libs/dataUseTranslation'
 
 type BucketDac = Pick<DacTerm, 'dacId' | 'dacName'>
@@ -30,6 +30,15 @@ interface DatasetBucketTerm {
   dataUse?: DataUseSummary
 }
 
+// The wait when a 429 has no Retry-After that the browser can read, as in the showcase shelves.
+const RATE_LIMIT_FALLBACK_SECONDS = 60
+
+const rateLimitWaitSeconds = (error: unknown): number => {
+  if (extractStatus(error) !== 429) return 0
+  const { response } = error as { response: { retryAfterSeconds?: number } }
+  return response.retryAfterSeconds ?? RATE_LIMIT_FALLBACK_SECONDS
+}
+
 /**
  * The typed dataset lookup did not give every requested dataset. `missing` means that the server
  * answered without one or more of them, so a retry gives the same result. Otherwise the request
@@ -37,11 +46,14 @@ interface DatasetBucketTerm {
  */
 export class TypedDatasetLookupError extends Error {
   readonly missing: boolean
+  /** Seconds to wait before a retry: more than 0 only after a 429. */
+  readonly retryWaitSeconds: number
 
   constructor(message: string, { missing, cause }: { missing: boolean, cause?: unknown }) {
     super(message, { cause })
     this.name = 'TypedDatasetLookupError'
     this.missing = missing
+    this.retryWaitSeconds = rateLimitWaitSeconds(cause)
   }
 }
 
@@ -319,9 +331,10 @@ const getTypedDatasetTerms = async (datasets: Dataset[]): Promise<DatasetBucketT
     if (!result.found) throw new TypedDatasetLookupError('One or more datasets could not be found', { missing: true })
     if (result.response.view !== 'datasets') throw new Error('Dataset lookup returned an unexpected view')
     const returnedIds = new Set(result.response.results.map(term => term.datasetId))
-    if (result.response.results.length !== batch.length || batch.some(id => !returnedIds.has(id))) {
+    if (batch.some(id => !returnedIds.has(id))) {
       throw new TypedDatasetLookupError('Dataset lookup did not return all requested datasets', { missing: true })
     }
+    if (result.response.results.length !== batch.length) throw new Error('Dataset lookup returned unexpected datasets')
     terms.push(...result.response.results)
   }
   return terms

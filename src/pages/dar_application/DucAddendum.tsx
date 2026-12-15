@@ -1,6 +1,7 @@
-import React, { Fragment, useCallback, useEffect, useState } from 'react'
+import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Styles } from 'src/libs/theme'
 import { Config } from 'src/libs/config'
+import { RetryLookupButton } from 'src/components/RetryLookupButton'
 import SimpleTable, { CellData, ColumnHeader, TableStyles } from 'src/components/SimpleTable'
 import 'src/pages/dar_application/dar_application.css'
 import { binCollectionToBuckets, Bucket, TypedDatasetLookupError } from 'src/utils/BucketUtils'
@@ -94,8 +95,12 @@ export interface DucAddendumProps {
   doSubmit: () => void
 }
 
-/** `missing`: a requested dataset is not available. `failed`: the lookup failed, so it can be retried. */
-type LookupStatus = 'complete' | 'missing' | 'failed'
+/**
+ * `missing`: a requested dataset is not available. `failed`: the lookup failed, so it can be
+ * retried. `noConfig`: the search flag could not be read; config.json loads once per page load, so
+ * only a reload can recover.
+ */
+type LookupStatus = 'complete' | 'missing' | 'failed' | 'noConfig'
 
 export default function DucAddendum(props: Readonly<DucAddendumProps>) {
   const { datasets, isLoading, save, doSubmit } = props
@@ -103,8 +108,9 @@ export default function DucAddendum(props: Readonly<DucAddendumProps>) {
   const [dacs, setDacs] = useState<NonNullable<Bucket['dacs']>>([])
   const [buckets, setBuckets] = useState<Bucket[]>([])
   const [typedSearch, setTypedSearch] = useState<boolean>()
-  const [lookup, setLookup] = useState<{ datasets: Dataset[], status: LookupStatus }>()
+  const [lookup, setLookup] = useState<{ datasets: Dataset[], status: LookupStatus, retryWaitSeconds?: number }>()
   const [attempt, setAttempt] = useState(0)
+  const heading = useRef<HTMLHeadingElement>(null)
   const lookupStatus = lookup?.datasets === datasets ? lookup.status : undefined
   const submitDisabled = !isEmpty(datasets) && typedSearch !== false && lookupStatus !== 'complete'
   const [ducAddendumTable, setDucAddendumTable] = useState<React.ReactNode[]>([])
@@ -130,13 +136,13 @@ export default function DucAddendum(props: Readonly<DucAddendumProps>) {
       (error: unknown) => {
         if (cancelled) return
         if (error instanceof TypedDatasetLookupError) {
-          setLookup({ datasets, status: error.missing ? 'missing' : 'failed' })
+          setLookup({ datasets, status: error.missing ? 'missing' : 'failed', retryWaitSeconds: error.retryWaitSeconds })
           return
         }
-        // Without the flag, it is not known which lookup applies, so keep Submit off and offer a retry.
+        // Without the flag, it is not known which lookup applies, so keep Submit off.
         if (!flagRead) {
           setTypedSearch(undefined)
-          setLookup({ datasets, status: 'failed' })
+          setLookup({ datasets, status: 'noConfig' })
           return
         }
         const errorMessage = extractError(error)
@@ -149,7 +155,10 @@ export default function DucAddendum(props: Readonly<DucAddendumProps>) {
   }, [datasets, attempt])
 
   const retryLookup = () => {
+    // The button goes away with the alert, so give its focus to the heading first.
+    heading.current?.focus()
     setLookup(undefined)
+    setBuckets([])
     setAttempt(previous => previous + 1)
   }
 
@@ -245,7 +254,7 @@ export default function DucAddendum(props: Readonly<DucAddendumProps>) {
 
   return (
     <div className="dar-step-card">
-      <h2>Addendum</h2>
+      <h2 ref={heading} tabIndex={-1}>Addendum</h2>
       <h3 style={{ marginBottom: '2rem' }}>Please review the datasets you requested grouped by their data use terms below, and click &quot;Submit&quot; below to send your data access request to the DAC(s).</h3>
 
       {lookupStatus === 'missing' && (
@@ -254,10 +263,13 @@ export default function DucAddendum(props: Readonly<DucAddendumProps>) {
       {lookupStatus === 'failed' && (
         <div role="alert">
           <p>Unable to load your requested datasets right now. Try again before submitting.</p>
-          <button type="button" onClick={retryLookup} className="button button-white">Try again</button>
+          <RetryLookupButton waitSeconds={lookup?.retryWaitSeconds ?? 0} onRetry={retryLookup} />
         </div>
       )}
-      {lookupStatus !== 'missing' && lookupStatus !== 'failed' && <div className="table-container">{ducAddendumTable}</div>}
+      {lookupStatus === 'noConfig' && (
+        <p role="alert">Unable to check your requested datasets. Reload the page before submitting. Changes that you have not saved may be lost.</p>
+      )}
+      {(lookupStatus === undefined || lookupStatus === 'complete') && <div className="table-container">{ducAddendumTable}</div>}
 
       <div className="flex flex-row" style={{ justifyContent: 'flex-start', paddingTop: '4rem' }}>
         <button type="button" id="btn_openSubmitModal" disabled={submitDisabled} onClick={() => doSubmit()} className="button button-blue" style={{ marginRight: '2rem' }}>Submit</button>

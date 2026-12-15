@@ -464,11 +464,22 @@ describe('BucketUtils', () => {
     })
     expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true })
 
-    const cause = new Error('Too many requests')
+    // Every dataset is present, so the user's selection is not the problem.
+    const duplicate = { datasetId: datasets[0].datasetId }
+    lookup.mockResolvedValueOnce({
+      found: true,
+      response: { view: 'datasets', total: 2, page: { offset: 0, limit: 1 }, results: [duplicate, duplicate] },
+    })
+    expect(await failure()).toMatchObject({ missing: false, retryWaitSeconds: 0 })
+
+    lookup.mockRejectedValueOnce(Object.assign(new Error('slow down'), { response: { status: 429 } }))
+    expect(await failure()).toMatchObject({ missing: false, retryWaitSeconds: 60 })
+
+    const cause = Object.assign(new Error('Too many requests'), { response: { status: 429, retryAfterSeconds: 7 } })
     lookup.mockRejectedValueOnce(cause)
     const error = await failure()
     expect(error).toBeInstanceOf(TypedDatasetLookupError)
-    expect(error).toMatchObject({ message: 'Too many requests', missing: false, cause })
+    expect(error).toMatchObject({ message: 'Too many requests', missing: false, retryWaitSeconds: 7, cause })
   })
 
   it('instantiates a collection into buckets', async () => {
