@@ -15,6 +15,10 @@ import type { ManageDacTableProps } from 'src/components/manage_dac_table/Manage
 
 vi.mock('src/libs/ajax/DAC')
 vi.mock('src/libs/ajax/DataSet')
+vi.mock('src/libs/config', async importOriginal => ({
+  ...await importOriginal<typeof import('src/libs/config')>(),
+  isTypedSearchEnabled: async () => false,
+}))
 vi.mock('src/libs/storage')
 vi.mock('src/libs/auth/refreshCurrentUser')
 vi.mock('src/libs/utils', async (importOriginal) => {

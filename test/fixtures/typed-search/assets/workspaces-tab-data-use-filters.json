@@ -1,0 +1,56 @@
+{
+  "example": "assets, Workspaces tab with the row filters on data use",
+  "source": "docs/plans/typed-search-assets-registry.md#4-filter-keys",
+  "user": { "roles": ["RESEARCHER"] },
+  "request": {
+    "view": "assets",
+    "assetType": "workspaces",
+    "scope": { "library": null },
+    "filters": [
+      {"key": "workspaceAccessManagement", "values": ["controlled"]},
+      {"key": "workspaceDataUse", "values": ["GRU", "DS"]},
+      {"key": "workspaceDataUseModifiers", "values": ["NPU", "COL"]}
+    ]
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "view": "assets",
+      "total": 2,
+      "page": { "offset": 0, "limit": 25 },
+      "results": [
+        {
+          "studyId": 7,
+          "studyName": "Heart Study",
+          "assetKey": "id:12",
+          "workspaceId": 12,
+          "duosIdentifier": "DUOS-W-000012",
+          "name": "Cardiac analysis",
+          "platform": "Terra",
+          "accessManagement": "controlled",
+          "dataUse": {
+            "primary": [ {"code": "GRU", "description": "General research use"} ],
+            "secondary": [ {"code": "COL", "description": "Collaboration required"} ]
+          }
+        },
+        {
+          "studyId": 9,
+          "studyName": "Lung Study",
+          "assetKey": "id:13",
+          "workspaceId": 13,
+          "duosIdentifier": "DUOS-W-000013",
+          "name": "Lung variants",
+          "platform": "Terra",
+          "accessManagement": "controlled",
+          "dataUse": {
+            "primary": [ {"code": "DS", "description": "Disease-specific research: lung disease"} ],
+            "secondary": [
+              {"code": "NPU", "description": "Not-for-profit use only"},
+              {"code": "IRB", "description": "Ethics approval required"}
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
