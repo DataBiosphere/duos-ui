@@ -66,6 +66,30 @@ const matchesBiospecimenFilters = (biospecimen: BiospecimenAsset, filters?: Filt
   return matchesCollectionDate(biospecimen, filters) && matchesPostMortemInterval(biospecimen, filters)
 }
 
+/** One row of the tab, from an entry of the study's list (Elasticsearch) or a typed search row. */
+export const toBiospecimenRow = (biospecimen: PartialBiospecimenAsset & { biospecimenId: number }, studyId: number, studyName: string): BiospecimenAsset => ({
+  biospecimenId: biospecimen.biospecimenId,
+  sampleId: sampleIdOf(biospecimen),
+  studyId,
+  studyName,
+  duosIdentifier: biospecimen.duosIdentifier || '',
+  donorId: biospecimen.donorId || '',
+  specimenType: biospecimen.specimenType as BioSpecimenType || '',
+  preservationMethod: biospecimen.preservationMethod as BioSpecimenPreservationMethod || '',
+  preservationDetails: biospecimen.preservationDetails || '',
+  dateOfCollection: biospecimen.dateOfCollection || '',
+  postMortemInterval: biospecimen.postMortemInterval || { value: 0, unit: PostMortemIntervalUnit.HOURS },
+  sex: biospecimen.sex as Sex || '',
+  age: biospecimen.age || 0,
+  race: biospecimen.race || '',
+  countryOfOrigin: biospecimen.countryOfOrigin || '',
+  extractedDiagnoses: biospecimen.extractedDiagnoses || [],
+  pathology: biospecimen.pathology || '',
+  organization: biospecimen.organization || '',
+  sourceSite: biospecimen.sourceSite || '',
+  optionalDataUse: biospecimen.optionalDataUse || '',
+})
+
 export const biospecimenAsset: AssetDefinition = {
   label: { singular: 'Biospecimen', plural: 'Biospecimens' },
   sortingMode: 'client',
@@ -109,28 +133,7 @@ export const biospecimenAsset: AssetDefinition = {
     for (const bucket of buckets) {
       const studyData = bucket.study_details?.hits?.hits?.[0]?._source?.study || {}
       for (const biospecimen of withRowIds(studyData.assets?.biospecimens, 'biospecimenId')) {
-        const row: BiospecimenAsset = {
-          biospecimenId: biospecimen.biospecimenId,
-          sampleId: sampleIdOf(biospecimen),
-          studyId: bucket.key,
-          studyName: studyData.studyName || '',
-          duosIdentifier: biospecimen.duosIdentifier || '',
-          donorId: biospecimen.donorId || '',
-          specimenType: biospecimen.specimenType as BioSpecimenType || '',
-          preservationMethod: biospecimen.preservationMethod as BioSpecimenPreservationMethod || '',
-          preservationDetails: biospecimen.preservationDetails || '',
-          dateOfCollection: biospecimen.dateOfCollection || '',
-          postMortemInterval: biospecimen.postMortemInterval || { value: 0, unit: PostMortemIntervalUnit.HOURS },
-          sex: biospecimen.sex as Sex || '',
-          age: biospecimen.age || 0,
-          race: biospecimen.race || '',
-          countryOfOrigin: biospecimen.countryOfOrigin || '',
-          extractedDiagnoses: biospecimen.extractedDiagnoses || [],
-          pathology: biospecimen.pathology || '',
-          organization: biospecimen.organization || '',
-          sourceSite: biospecimen.sourceSite || '',
-          optionalDataUse: biospecimen.optionalDataUse || '',
-        }
+        const row = toBiospecimenRow(biospecimen, bucket.key, studyData.studyName || '')
 
         if (matchesBiospecimenFilters(row, filters)) {
           biospecimens.push(row)

@@ -4,6 +4,7 @@ import {
   ElasticsearchResponse,
   ClinicalTrialStudyAggregationResponse,
   QueryClause,
+  PartialClinicalTrialAsset,
 } from 'src/types/elastic'
 import { ClinicalTrialAsset, FilterState, PaginationState, SortState } from 'src/types/library'
 import { makeClinicalTrialColumns } from 'src/components/data_library/columns/clinicalTrialColumns'
@@ -51,6 +52,25 @@ const matchesClinicalTrialFilters = (trial: ClinicalTrialAsset, filters?: Filter
 
   return !(endDate && (!trial.endDate || trial.endDate > endDate))
 }
+
+/** One row of the tab, from an entry of the study's list (Elasticsearch) or a typed search row. */
+export const toClinicalTrialRow = (trial: PartialClinicalTrialAsset, studyId: number, studyName: string, index: number): ClinicalTrialAsset => ({
+  clinicalTrialId: trial.clinicalTrialId || `${studyId}-${index}`,
+  studyId,
+  studyName,
+  title: trial.title || '',
+  registry: trial.registry || '',
+  identifier: trial.identifier || '',
+  status: trial.status as ClinicalTrialStatus || '',
+  sponsor: trial.sponsor || '',
+  startDate: trial.startDate || '',
+  endDate: trial.endDate,
+  interventionType: trial.interventionType as ClinicalTrialInterventionType || '',
+  description: trial.description || '',
+  phase: trial.phase as ClinicalTrialPhase || '',
+  url: trial.url || '',
+  tags: trial.tags || [],
+})
 
 export const clinicalTrialAsset: AssetDefinition = {
   label: { singular: 'Clinical Trial', plural: 'Clinical Trials' },
@@ -102,23 +122,7 @@ export const clinicalTrialAsset: AssetDefinition = {
       for (const [trialIndex, trial] of studyTrials.entries()) {
         // clinicalTrialId may be absent from the indexed document; fall back to a
         // composite key so every row in the DataGrid has a unique id.
-        const row: ClinicalTrialAsset = {
-          clinicalTrialId: trial.clinicalTrialId || `${bucket.key}-${trialIndex}`,
-          studyId: bucket.key,
-          studyName: studyData.studyName || '',
-          title: trial.title || '',
-          registry: trial.registry || '',
-          identifier: trial.identifier || '',
-          status: trial.status as ClinicalTrialStatus || '',
-          sponsor: trial.sponsor || '',
-          startDate: trial.startDate || '',
-          endDate: trial.endDate,
-          interventionType: trial.interventionType as ClinicalTrialInterventionType || '',
-          description: trial.description || '',
-          phase: trial.phase as ClinicalTrialPhase || '',
-          url: trial.url || '',
-          tags: trial.tags || [],
-        }
+        const row = toClinicalTrialRow(trial, bucket.key, studyData.studyName || '', trialIndex)
 
         if (matchesClinicalTrialFilters(row, filters)) {
           trials.push(row)
