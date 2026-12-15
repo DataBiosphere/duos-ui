@@ -178,6 +178,17 @@ describe('useLibraryPageState — the typed search flag on', () => {
     expect(result.current.availableFilters.modelDataUseModifiers).toEqual([{ value: 'NCU', label: 'Non-Commercial Use Only (NCU)' }])
   })
 
+  it('shows a data use code from the URL that names an object property as the code', () => {
+    setup(AssetType.MODELS, { ...EMPTY_FILTERS, modelDataUse: ['constructor'], modelDataUseModifiers: ['toString', 'NCU'] })
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.availableFilters.modelDataUse).toEqual([{ value: 'constructor', label: 'constructor' }])
+    expect(result.current.availableFilters.modelDataUseModifiers).toEqual([
+      { value: 'NCU', label: 'Non-Commercial Use Only (NCU)' },
+      { value: 'toString', label: 'toString' },
+    ])
+  })
+
   it('words the chips of another tab\'s filters, which no option request reads', () => {
     setup(AssetType.WORKSPACES, { ...EMPTY_FILTERS, modelAccessManagement: ['controlled'], modelDataUseModifiers: ['NCU'] })
     const { result } = renderHook(() => useLibraryPageState(libraryConfig))

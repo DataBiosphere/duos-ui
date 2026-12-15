@@ -71,7 +71,7 @@ const DATA_USE_MODIFIER_LABELS: Record<string, string> = {
  * code, and the region is the whole substance of the restriction.
  */
 const dataUseModifierLabel = (code: string): string =>
-  DATA_USE_MODIFIER_LABELS[code]
+  (Object.hasOwn(DATA_USE_MODIFIER_LABELS, code) ? DATA_USE_MODIFIER_LABELS[code] : undefined)
   ?? (code.startsWith('GS-') ? `Geographic Restriction (${code})` : code)
 
 const ACCESS_MANAGEMENT_OPTIONS: FilterOption[] = [
@@ -123,7 +123,7 @@ const DATA_USE_MODIFIER_KEYS = new Set<FilterKey>(['modelDataUseModifiers', 'wor
 /** The wording of a typed facet value: data use codes get their labels, other values show as they are. */
 const typedOptionLabel = (key: FilterKey): ((value: string) => string) => {
   if (PRIMARY_DATA_USE_KEYS.has(key)) {
-    return code => PRIMARY_DATA_USE_LABELS[code] ?? code
+    return code => (Object.hasOwn(PRIMARY_DATA_USE_LABELS, code) ? PRIMARY_DATA_USE_LABELS[code] : code)
   }
   if (DATA_USE_MODIFIER_KEYS.has(key)) {
     return dataUseModifierLabel
