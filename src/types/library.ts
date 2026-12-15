@@ -260,6 +260,8 @@ export interface LibraryDataGridProps {
   onPaginationChange: (model: { page: number, pageSize: number }) => void
   sortModel: Array<{ field: string, sort: SortOrder | null }>
   onSortChange: (model: Array<{ field: string, sort: SortOrder | null }>) => void
+  /** Overrides the sorting mode of the asset, as when the server sorts a tab the browser sorts today. */
+  sortingMode?: 'client' | 'server'
   selectedDatasetIds: number[]
   onSelectionChange: (selectedIds: number[]) => void
   exportableDatasets?: ExportableDatasets

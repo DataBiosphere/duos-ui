@@ -5,7 +5,7 @@ import { useLibraryPageState } from 'src/hooks/useLibraryPageState'
 import { AssetType, FilterState, LibraryVersionNew } from 'src/types/library'
 import { EMPTY_FILTERS } from 'src/components/data_library/filterRegistry'
 import { useLibraryData, useLibraryMetadata } from 'src/hooks/useLibraryData'
-import { useLibraryTabCounts, useOptionCorpus, useTypedTabCounts } from 'src/hooks/useLibraryTabCounts'
+import { useLibraryTabCounts, useOptionCorpus, useTypedAssetOptions, useTypedSearchEnabled, useTypedTabCounts } from 'src/hooks/useLibraryTabCounts'
 import { useLibraryUrlState } from 'src/hooks/useLibraryUrlState'
 import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 
@@ -89,6 +89,8 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useLibraryData>)
   mockCorpus(() => tabCountsResponse)
   vi.mocked(useTypedTabCounts).mockReturnValue({ data: null } as unknown as ReturnType<typeof useTypedTabCounts>)
+  vi.mocked(useTypedSearchEnabled).mockReturnValue(false)
+  vi.mocked(useTypedAssetOptions).mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useTypedAssetOptions>)
 })
 
 describe('useLibraryPageState — tab-count wiring', () => {
@@ -101,7 +103,7 @@ describe('useLibraryPageState — tab-count wiring', () => {
     expect(result.current.tabCounts?.[AssetType.MODELS]).toBe(4)
     // The counts query is keyed only on (libraryConfig, filters, queryTerm) — no
     // active tab, pagination or sort — so it is shared across tabs.
-    expect(vi.mocked(useLibraryTabCounts).mock.calls.at(-1)).toEqual([libraryConfig, EMPTY_FILTERS, ''])
+    expect(vi.mocked(useLibraryTabCounts).mock.calls.at(-1)).toEqual([libraryConfig, EMPTY_FILTERS, '', true])
   })
 
   it('derives tab counts from the same shared response on the Studies tab', () => {
@@ -110,33 +112,110 @@ describe('useLibraryPageState — tab-count wiring', () => {
 
     expect(result.current.tabCounts?.[AssetType.STUDIES]).toBe(3)
     expect(result.current.tabCounts?.[AssetType.MODELS]).toBe(4)
-    expect(vi.mocked(useLibraryTabCounts).mock.calls.at(-1)).toEqual([libraryConfig, EMPTY_FILTERS, ''])
+    expect(vi.mocked(useLibraryTabCounts).mock.calls.at(-1)).toEqual([libraryConfig, EMPTY_FILTERS, '', true])
   })
 })
 
-describe('useLibraryPageState — typed tab totals', () => {
-  it('takes the Studies and Datasets totals from the typed search and keeps the asset badges with their grids', () => {
-    vi.mocked(useTypedTabCounts).mockReturnValue({ data: { studies: 18, datasets: 42, models: 99 } } as unknown as ReturnType<typeof useTypedTabCounts>)
+describe('useLibraryPageState — the typed search flag on', () => {
+  beforeEach(() => vi.mocked(useTypedSearchEnabled).mockReturnValue(true))
+
+  it('shows the typed totals of every tab', () => {
+    const totals = { studies: 18, datasets: 42, models: 9 }
+    vi.mocked(useTypedTabCounts).mockReturnValue({ data: totals } as unknown as ReturnType<typeof useTypedTabCounts>)
     setup(AssetType.MODELS)
     const { result } = renderHook(() => useLibraryPageState(libraryConfig))
 
-    expect(result.current.tabCounts?.[AssetType.STUDIES]).toBe(18)
-    expect(result.current.tabCounts?.[AssetType.DATASETS]).toBe(42)
-    expect(result.current.tabCounts?.[AssetType.MODELS]).toBe(4)
+    expect(result.current.tabCounts).toBe(totals)
     expect(vi.mocked(useTypedTabCounts).mock.calls.at(-1)).toEqual([libraryConfig, EMPTY_FILTERS, ''])
   })
 
-  it.each([
-    ['while the typed totals load', { data: undefined, isError: false }],
-    ['when the typed totals fail', { data: undefined, isError: true }],
-    ['when a refetch fails and the previous typed totals remain', { data: { studies: 18, datasets: 42 }, isError: true }],
-  ])('keeps the shared counts %s', (_name, typedQuery) => {
-    vi.mocked(useTypedTabCounts).mockReturnValue(typedQuery as unknown as ReturnType<typeof useTypedTabCounts>)
-    setup(AssetType.STUDIES)
+  it('shows no totals after a failed refetch, rather than the totals of the previous filters', () => {
+    vi.mocked(useTypedTabCounts).mockReturnValue({ data: { studies: 18 }, isError: true } as unknown as ReturnType<typeof useTypedTabCounts>)
+    setup(AssetType.MODELS)
     const { result } = renderHook(() => useLibraryPageState(libraryConfig))
 
-    expect(result.current.tabCounts?.[AssetType.STUDIES]).toBe(3)
-    expect(result.current.tabCounts?.[AssetType.DATASETS]).toBe(7)
+    expect(result.current.tabCounts).toBeUndefined()
+  })
+
+  it('loads an asset tab with its own server-sorted query and sends nothing to Elasticsearch', () => {
+    const page = { items: [{ modelId: 45 }], total: 3, aggregations: {} }
+    vi.mocked(useLibraryData).mockReturnValue({ data: page, isFetching: false, error: null } as unknown as ReturnType<typeof useLibraryData>)
+    setup(AssetType.MODELS)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.data).toBe(page)
+    expect(result.current.sortingMode).toBe('server')
+    expect(vi.mocked(useLibraryData).mock.calls.at(-1)?.[6]).toEqual({ enabled: true })
+    expect(vi.mocked(useLibraryTabCounts).mock.calls.at(-1)?.[3]).toBe(false)
+    expect(vi.mocked(useOptionCorpus).mock.calls.at(-1)?.[3]).toBe(false)
+    expect(vi.mocked(useTypedAssetOptions).mock.calls.at(-1)).toEqual([libraryConfig, AssetType.MODELS, EMPTY_FILTERS, '', true])
+  })
+
+  it('words the typed options of the tab as the options built from the rows', () => {
+    vi.mocked(useTypedAssetOptions).mockReturnValue({
+      data: {
+        modelLicense: ['MIT', ' MIT ', 'Apache-2.0', ''],
+        modelAccessManagement: ['open', 'controlled'],
+        modelDataUse: ['HMB', 'XYZ'],
+        modelDataUseModifiers: ['NCU'],
+      },
+    } as unknown as ReturnType<typeof useTypedAssetOptions>)
+    setup(AssetType.MODELS)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.availableFilters.modelLicense).toEqual([
+      { value: 'Apache-2.0', label: 'Apache-2.0' },
+      { value: 'MIT', label: 'MIT' },
+    ])
+    expect(result.current.availableFilters.modelAccessManagement).toEqual([
+      { value: 'open', label: 'Open Access' },
+      { value: 'controlled', label: 'via DUOS' },
+    ])
+    expect(result.current.availableFilters.modelDataUse).toEqual([
+      { value: 'HMB', label: 'Health/Medical/Biomedical' },
+      { value: 'XYZ', label: 'XYZ' },
+    ])
+    expect(result.current.availableFilters.modelDataUseModifiers).toEqual([{ value: 'NCU', label: 'Non-Commercial Use Only (NCU)' }])
+  })
+
+  it('words the chips of another tab\'s filters, which no option request reads', () => {
+    setup(AssetType.WORKSPACES, { ...EMPTY_FILTERS, modelAccessManagement: ['controlled'], modelDataUseModifiers: ['NCU'] })
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.availableFilters.modelAccessManagement).toEqual([{ value: 'controlled', label: 'via DUOS' }])
+    expect(result.current.availableFilters.modelDataUseModifiers).toEqual([{ value: 'NCU', label: 'Non-Commercial Use Only (NCU)' }])
+  })
+
+  it('keeps an option for a value selected on the tab while its options load, and next to the loaded ones', () => {
+    setup(AssetType.MODELS, { ...EMPTY_FILTERS, modelLicense: ['GPL-3.0'] })
+    const { result, rerender } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.availableFilters.modelLicense).toEqual([{ value: 'GPL-3.0', label: 'GPL-3.0' }])
+
+    vi.mocked(useTypedAssetOptions).mockReturnValue({ data: { modelLicense: ['MIT'] } } as unknown as ReturnType<typeof useTypedAssetOptions>)
+    rerender()
+
+    expect(result.current.availableFilters.modelLicense).toEqual([
+      { value: 'GPL-3.0', label: 'GPL-3.0' },
+      { value: 'MIT', label: 'MIT' },
+    ])
+  })
+
+  it('shows an asset tab as loading until the flag is read', () => {
+    vi.mocked(useTypedSearchEnabled).mockReturnValue(undefined)
+    vi.mocked(useLibraryTabCounts).mockReturnValue({ data: undefined, isFetching: false, error: null } as unknown as ReturnType<typeof useLibraryTabCounts>)
+    setup(AssetType.MODELS)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.isFetching).toBe(true)
+  })
+
+  it('keeps the client sorting of an asset tab with the flag off', () => {
+    setup(AssetType.MODELS)
+    vi.mocked(useTypedSearchEnabled).mockReturnValue(false)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.sortingMode).toBe('client')
   })
 })
 

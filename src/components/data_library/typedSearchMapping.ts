@@ -8,11 +8,22 @@ import { DATE_RANGE_BOUNDS, isFilterActive } from 'src/components/data_library/f
 import { FilterKey, FilterState, LibraryVersionNew, SortState } from 'src/types/library'
 import { ScopeWithoutTarget, TypedSearchFilter, TypedSearchSort } from 'src/types/typedSearch'
 
-/** The sort keys of each view (contract section 5); the grid fields use the same names. */
+/** The sort keys of each view and asset type (contract section 5); the grid fields use the same names. */
 const SORT_KEYS = {
   datasets: ['datasetName', 'studyName', 'accessManagement', 'dac', 'datasetIdentifier', 'participantCount'],
   studies: ['studyName', 'totalParticipants', 'datasetCount', 'phenotype', 'species', 'piName', 'dataCustodianEmail'],
+  models: ['name', 'studyName', 'duosIdentifier', 'format', 'license', 'maintainerName', 'accessManagement'],
+  workspaces: ['name', 'studyName', 'duosIdentifier', 'platform', 'description', 'accessManagement'],
+  biospecimens: ['studyName', 'duosIdentifier', 'sampleId', 'specimenType', 'donorId', 'dateOfCollection'],
+  clinical_trials: ['title', 'studyName', 'identifier', 'status', 'phase', 'interventionType', 'sponsor', 'startDate'],
+  publications: ['title', 'studyName', 'journal', 'publishedDate', 'pubmedId', 'doi', 'access', 'citation'],
+  presentations: ['title', 'studyName', 'event', 'date', 'location', 'format', 'access', 'citation'],
+  intellectual_properties: ['title', 'studyName', 'type', 'patentNumber', 'assignee', 'status', 'filingDate', 'contact'],
+  funding_resources: ['studyName', 'fundingId', 'funderName', 'funderProgram', 'grantNumber', 'projectTitle', 'startDate'],
 } as const
+
+/** A grid field whose sort key has another name: the Maintainer column shows `maintainer.name`. */
+const SORT_KEY_OF_FIELD: Record<string, string> = { maintainer: 'maintainerName' }
 
 type RangeKey = 'participantCount' | 'biospecimenPostMortemInterval'
 type DateRangeKey = keyof typeof DATE_RANGE_BOUNDS
@@ -80,7 +91,9 @@ export const toTypedFilters = (filters: FilterState): TypedSearchFilter[] =>
     .filter((filter): filter is TypedSearchFilter => filter !== undefined)
 
 /** The sort of a grid, or none when the view has no key for its column, which the server refuses. */
-export const toTypedSort = (view: keyof typeof SORT_KEYS, sort?: SortState): TypedSearchSort | undefined =>
-  sort && (SORT_KEYS[view] as readonly string[]).includes(sort.field)
-    ? { key: sort.field, ...(sort.order === 'asc' || sort.order === 'desc' ? { order: sort.order } : {}) }
+export const toTypedSort = (view: keyof typeof SORT_KEYS, sort?: SortState): TypedSearchSort | undefined => {
+  const key = sort && (SORT_KEY_OF_FIELD[sort.field] ?? sort.field)
+  return sort && key && (SORT_KEYS[view] as readonly string[]).includes(key)
+    ? { key, ...(sort.order === 'asc' || sort.order === 'desc' ? { order: sort.order } : {}) }
     : undefined
+}

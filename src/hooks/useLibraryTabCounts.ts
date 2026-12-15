@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { DataSet } from 'src/libs/ajax/DataSet'
 import { ElasticsearchQuery, ElasticsearchResponse, QueryClause } from 'src/types/elastic'
-import { FilterState, LibraryVersionNew } from 'src/types/library'
+import { AssetType, FilterKey, FilterState, LibraryVersionNew } from 'src/types/library'
+import { TypedSearchRequest } from 'src/types/typedSearch'
 import { ALL_SEARCH_FIELDS } from 'src/components/data_library/assets'
 import { buildCommonQueryClauses } from 'src/hooks/useLibraryData'
 import { buildCountAggregations, TabCounts } from 'src/hooks/libraryCounts'
@@ -9,6 +10,7 @@ import { isTypedSearchEnabled } from 'src/libs/config'
 import { buildTypedCountsRequest, fetchTypedTabCounts, ZERO_TAB_COUNTS } from 'src/components/data_library/typedCounts'
 import { hasCrossedNumberRange } from 'src/components/data_library/typedSearchMapping'
 import { typedSearchRetryDelay } from 'src/components/data_library/typedDatasets'
+import { ASSET_FACET_KEYS, buildTypedAssetOptionsRequest, fetchTypedAssetOptionValues } from 'src/components/data_library/typedAssets'
 
 export const LIBRARY_TAB_COUNTS_QUERY_KEY = 'library-tab-counts'
 
@@ -81,7 +83,8 @@ export const useLibraryTabCounts = (
   libraryConfig: LibraryVersionNew,
   filters: FilterState,
   queryTerm: string,
-) => useQuery(tabCountsQueryOptions(libraryConfig, filters, queryTerm))
+  enabled = true,
+) => useQuery({ ...tabCountsQueryOptions(libraryConfig, filters, queryTerm), enabled })
 
 /**
  * The tab totals of the typed search, or `null` when the flag is off and the badges come from the
@@ -109,6 +112,39 @@ export const useTypedTabCounts = (
   retryDelay: typedSearchRetryDelay,
   placeholderData: (previousData?: TabCounts | null) => previousData,
 })
+
+/** The typed search flag, or undefined until config.json is read; a config that fails to load keeps it off. */
+export const useTypedSearchEnabled = (): boolean | undefined => useQuery({
+  queryKey: ['typed-search-enabled'],
+  queryFn: () => isTypedSearchEnabled().catch(() => false),
+  staleTime: Infinity,
+}).data
+
+export const TYPED_ASSET_OPTIONS_QUERY_KEY = 'library-typed-asset-options'
+
+/** The option values of an asset tab from the typed search, when the flag is on (see `typedAssets`). */
+export const useTypedAssetOptions = (
+  libraryConfig: LibraryVersionNew,
+  assetType: AssetType,
+  filters: FilterState,
+  queryTerm: string,
+  enabled: boolean,
+) => {
+  const isAssetTab = assetType in ASSET_FACET_KEYS
+  // Keyed on the request, which leaves out the tab's own facet filters, so ticking an option asks nothing new.
+  const request = isAssetTab
+    ? buildTypedAssetOptionsRequest(libraryConfig, assetType as keyof typeof ASSET_FACET_KEYS, filters, queryTerm)
+    : undefined
+  return useQuery({
+    queryKey: [TYPED_ASSET_OPTIONS_QUERY_KEY, libraryConfig.key, request],
+    queryFn: () => fetchTypedAssetOptionValues(request as TypedSearchRequest),
+    enabled: enabled && isAssetTab && !hasCrossedNumberRange(filters),
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+    retryDelay: typedSearchRetryDelay,
+    placeholderData: (previousData?: Partial<Record<FilterKey, string[]>>) => previousData,
+  })
+}
 
 export const LIBRARY_OPTION_CORPUS_QUERY_KEY = 'library-option-corpus'
 
