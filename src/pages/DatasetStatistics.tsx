@@ -205,23 +205,21 @@ export default function DatasetStatistics() {
         }
 
         if (cancelled) return
-        if (dataset) {
-          setDatasetTerm(dataset)
-          await loadDarsFor(dataset.datasetId, () => cancelled)
-          if (cancelled) return
-          setIsLoading(false)
-        }
-        else {
+        if (!dataset) {
           if (useTypedSearch) setMissingIdentifier(datasetIdentifier)
           else showError(`Unable to retrieve dataset statistics from server: dataset ${datasetIdentifier} not found.`)
-          setIsLoading(false)
           return
         }
+
+        setDatasetTerm(dataset)
+        await loadDarsFor(dataset.datasetId, () => cancelled)
       }
       catch (error) {
         if (cancelled) return
         showError('Unable to retrieve dataset statistics from server: ' + extractError(error))
-        setIsLoading(false)
+      }
+      finally {
+        if (!cancelled) setIsLoading(false)
       }
     }
     init()
@@ -317,7 +315,7 @@ export default function DatasetStatistics() {
   if (missingIdentifier === datasetIdentifier) {
     return (
       <main style={Styles.PAGE}>
-        <p role="status">Dataset {datasetIdentifier} not found.</p>
+        <p><output>Dataset {datasetIdentifier} not found.</output></p>
       </main>
     )
   }
