@@ -9,8 +9,9 @@ The folders `registry/` and `self-test/` of consent are not copied: they are not
 only the consent tests read them.
 
 The `README.md` and the `source` of each fixture name documents in `docs/plans/` and test classes.
-These are the documents and the tests of consent, not of duos-ui. No test of duos-ui reads the
-fixtures yet: the contract test of DT-4512 comes in a later pull request.
+These are the documents and the tests of consent, not of duos-ui. In duos-ui, `typedSearchMock.ts`
+loads the fixtures and mocks `DataSet.searchTyped` with them, and `contract.test.ts` checks the
+client and the mock against each fixture.
 
 Do not edit a fixture here. A change starts in consent; then copy the folder again and put the new
 commit in this file.

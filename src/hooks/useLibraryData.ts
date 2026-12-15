@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { isTypedSearchEnabled } from 'src/libs/config'
 import { ElasticsearchQuery, QueryClause } from 'src/types/elastic'
 import { AssetType, FilterState, LibraryVersionNew, PaginationState, SortState } from 'src/types/library'
 import { ALL_SEARCH_FIELDS, assetRegistry } from 'src/components/data_library/assets'
@@ -7,6 +8,13 @@ import {
   buildActiveFilterClauses,
   EMPTY_FILTERS,
 } from 'src/components/data_library/filterRegistry'
+import { hasCrossedNumberRange } from 'src/components/data_library/typedSearchMapping'
+import {
+  buildTypedDatasetsRequest,
+  fetchTypedDatasetsPage,
+  fetchTypedFacetMetadata,
+  typedSearchRetryDelay,
+} from 'src/components/data_library/typedDatasets'
 
 export const LIBRARY_DATA_QUERY_KEY = 'library-data'
 
@@ -121,6 +129,13 @@ export const useLibraryData = (
       sort,
     ],
     queryFn: async () => {
+      if (assetType === AssetType.DATASETS && await isTypedSearchEnabled()) {
+        if (hasCrossedNumberRange(filters)) {
+          return emptyResult
+        }
+        return fetchTypedDatasetsPage(buildTypedDatasetsRequest(libraryConfig, filters, queryTerm, pagination, sort))
+      }
+
       const query = buildElasticsearchQuery(
         libraryConfig,
         assetType,
@@ -135,6 +150,7 @@ export const useLibraryData = (
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
     retry: 1,
+    retryDelay: typedSearchRetryDelay,
     // Preserve previous rows while new filters/pagination load on the *same*
     // tab to avoid UI flicker. Discard the placeholder on a tab switch instead:
     // TanStack hands back the immediately-preceding query's data regardless of
@@ -154,6 +170,10 @@ export const useLibraryMetadata = (libraryConfig: LibraryVersionNew) => {
   return useQuery({
     queryKey: ['library-metadata', libraryConfig.key],
     queryFn: async () => {
+      if (await isTypedSearchEnabled()) {
+        return fetchTypedFacetMetadata(libraryConfig)
+      }
+
       const query = buildElasticsearchQuery(
         libraryConfig,
         AssetType.DATASETS,
@@ -166,5 +186,6 @@ export const useLibraryMetadata = (libraryConfig: LibraryVersionNew) => {
       return response.aggregations || {}
     },
     staleTime: 24 * 60 * 60 * 1000, // 24 hours
+    retryDelay: typedSearchRetryDelay,
   })
 }

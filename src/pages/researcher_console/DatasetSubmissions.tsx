@@ -18,6 +18,7 @@ import LibraryPageShell from 'src/components/data_library/LibraryPageShell'
 import { makeSubmissionColumns } from 'src/components/data_library/columns/submissionColumns'
 import { ConfirmationDialog } from 'src/components/modals/ConfirmationDialog'
 import { useQueryClient } from '@tanstack/react-query'
+import { TYPED_SEARCH_MAX_TEXT_LENGTH } from 'src/types/typedSearch'
 import { AssetType, ALL_LIBRARY_TABS, LibraryVersionNew, TabConfig } from 'src/types/library'
 
 const SUBMISSION_TAB_TYPES = new Set<AssetType>([
@@ -154,6 +155,7 @@ export default function DatasetSubmissions() {
         <SearchBar
           handleSearchChange={handleSearchChange}
           initialValue={urlState.query ?? ''}
+          maxLength={TYPED_SEARCH_MAX_TEXT_LENGTH}
         />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <AddObjectButton

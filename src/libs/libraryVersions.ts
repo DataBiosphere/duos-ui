@@ -30,6 +30,7 @@ import ga4ghIcon from 'src/images/ga4gh-logo.svg'
 import hartwigIcon from 'src/images/hartwig-logo.svg'
 import nasaIcon from 'src/images/nasa-logo.svg'
 import nasaWormIcon from 'src/images/nasa-logo-worm.svg'
+import ceraIcon from 'src/images/cera-logo.png'
 
 interface MatchPhraseQuery {
   match_phrase: {
@@ -514,6 +515,13 @@ export const getLibraryVersions = (
       title: 'MHGC Data Library',
       featured: false,
       order: 28,
+    },
+    'cera': {
+      query: tagsQuery('CERA'),
+      icon: ceraIcon,
+      title: 'Center for ELSI Resources and Analysis (CERA) Data Library',
+      featured: false,
+      order: 29,
     },
   }
 }
