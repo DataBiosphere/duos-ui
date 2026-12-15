@@ -1,5 +1,5 @@
 import { GridColDef } from '@mui/x-data-grid'
-import { ElasticsearchQuery, ElasticsearchResponse, IntellectualPropertyStudyAggregationResponse, QueryClause } from 'src/types/elastic'
+import { ElasticsearchQuery, ElasticsearchResponse, IntellectualPropertyStudyAggregationResponse, QueryClause, PartialIntellectualPropertyAsset } from 'src/types/elastic'
 import { FilterState, IntellectualPropertyAsset, PaginationState, SortState } from 'src/types/library'
 import { makeIntellectualPropertyColumns } from 'src/components/data_library/columns/intellectualPropertyColumns'
 import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
@@ -33,6 +33,22 @@ const matchesIntellectualPropertyFilters = (ip: IntellectualPropertyAsset, filte
 
   return filters.ipStatus.length === 0 || filters.ipStatus.includes(ip.status)
 }
+
+/** One row of the tab, from an entry of the study's list (Elasticsearch) or a typed search row. */
+export const toIntellectualPropertyRow = (ip: PartialIntellectualPropertyAsset, studyId: number, studyName: string, index: number): IntellectualPropertyAsset => ({
+  ipId: ip.ipId || `${studyId}-${index}`,
+  studyId,
+  studyName,
+  type: (ip.type || '').trim(),
+  title: ip.title || '',
+  assignee: ip.assignee || '',
+  patentNumber: ip.patentNumber || '',
+  filingDate: ip.filingDate || '',
+  status: (ip.status || '').trim(),
+  url: ip.url || '',
+  contact: ip.contact || '',
+  tags: ip.tags || [],
+})
 
 export const intellectualPropertyAsset: AssetDefinition = {
   label: { singular: 'Intellectual Property', plural: 'Intellectual Properties' },
@@ -84,20 +100,7 @@ export const intellectualPropertyAsset: AssetDefinition = {
       for (const [ipIndex, ip] of studyIPs.entries()) {
         // ipId may be absent from the indexed document; fall back to a
         // composite key so every row in the DataGrid has a unique id.
-        const row: IntellectualPropertyAsset = {
-          ipId: ip.ipId || `${bucket.key}-${ipIndex}`,
-          studyId: bucket.key,
-          studyName: (studyData as { studyName?: string }).studyName || '',
-          type: (ip.type || '').trim(),
-          title: ip.title || '',
-          assignee: ip.assignee || '',
-          patentNumber: ip.patentNumber || '',
-          filingDate: ip.filingDate || '',
-          status: (ip.status || '').trim(),
-          url: ip.url || '',
-          contact: ip.contact || '',
-          tags: ip.tags || [],
-        }
+        const row = toIntellectualPropertyRow(ip, bucket.key, (studyData as { studyName?: string }).studyName || '', ipIndex)
 
         if (matchesIntellectualPropertyFilters(row, filters)) {
           items.push(row)

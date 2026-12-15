@@ -1,5 +1,5 @@
 import { GridColDef } from '@mui/x-data-grid'
-import { ElasticsearchQuery, ElasticsearchResponse, PublicationStudyAggregationResponse, QueryClause } from 'src/types/elastic'
+import { ElasticsearchQuery, ElasticsearchResponse, PublicationStudyAggregationResponse, QueryClause, PartialPublicationAsset } from 'src/types/elastic'
 import { FilterState, PaginationState, PublicationAsset, SortState } from 'src/types/library'
 import { makePublicationColumns } from 'src/components/data_library/columns/publicationColumns'
 import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
@@ -32,6 +32,26 @@ const matchesPublicationFilters = (publication: PublicationAsset, filters?: Filt
   }
   return !(before && (!publication.publishedDate || publication.publishedDate > before))
 }
+
+/** One row of the tab, from an entry of the study's list (Elasticsearch) or a typed search row. */
+export const toPublicationRow = (pub: PartialPublicationAsset, studyId: number, studyName: string, index: number): PublicationAsset => ({
+  publicationId: pub.publicationId || `${studyId}-${index}`,
+  studyId,
+  studyName,
+  title: pub.title || '',
+  pubmedId: pub.pubmedId || '',
+  publishedDate: pub.publishedDate || '',
+  authors: pub.authors || [],
+  authorNames: (pub.authors || []).map((a: { name?: string }) => a.name || '').filter(Boolean),
+  bibliographicCitation: pub.bibliographicCitation || '',
+  datasetCitation: pub.datasetCitation || '',
+  citation: pub.citation ?? false,
+  journal: (pub.journal || '').trim(),
+  doi: pub.doi || '',
+  url: pub.url || '',
+  access: (pub.access || '').trim(),
+  tags: pub.tags || [],
+})
 
 export const publicationAsset: AssetDefinition = {
   label: { singular: 'Publication', plural: 'Publications' },
@@ -82,24 +102,7 @@ export const publicationAsset: AssetDefinition = {
       for (const [pubIndex, pub] of studyPublications.entries()) {
         // publicationId may be absent from the indexed document; fall back to a
         // composite key so every row in the DataGrid has a unique id.
-        const row: PublicationAsset = {
-          publicationId: pub.publicationId || `${bucket.key}-${pubIndex}`,
-          studyId: bucket.key,
-          studyName: (studyData as { studyName?: string }).studyName || '',
-          title: pub.title || '',
-          pubmedId: pub.pubmedId || '',
-          publishedDate: pub.publishedDate || '',
-          authors: pub.authors || [],
-          authorNames: (pub.authors || []).map((a: { name?: string }) => a.name || '').filter(Boolean),
-          bibliographicCitation: pub.bibliographicCitation || '',
-          datasetCitation: pub.datasetCitation || '',
-          citation: pub.citation ?? false,
-          journal: (pub.journal || '').trim(),
-          doi: pub.doi || '',
-          url: pub.url || '',
-          access: (pub.access || '').trim(),
-          tags: pub.tags || [],
-        }
+        const row = toPublicationRow(pub, bucket.key, (studyData as { studyName?: string }).studyName || '', pubIndex)
 
         if (matchesPublicationFilters(row, filters)) {
           publications.push(row)

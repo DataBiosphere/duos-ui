@@ -1,5 +1,5 @@
 import { GridColDef } from '@mui/x-data-grid'
-import { FundingResourceStudyAggregationResponse, ElasticsearchQuery, ElasticsearchResponse, QueryClause } from 'src/types/elastic'
+import { FundingResourceStudyAggregationResponse, ElasticsearchQuery, ElasticsearchResponse, QueryClause, PartialFundingResourceAsset } from 'src/types/elastic'
 import { FilterState, FundingResourceAsset, PaginationState, SortState } from 'src/types/library'
 import { makeFundingResourceColumns } from 'src/components/data_library/columns/fundingResourceColumns'
 import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
@@ -30,6 +30,21 @@ const matchesFundingResourceFilters = (funding: FundingResourceAsset, filters?: 
 
   return filters.fundingFunderName.length === 0 || filters.fundingFunderName.includes(funding.funderName)
 }
+
+/** One row of the tab, from an entry of the study's list (Elasticsearch) or a typed search row. */
+export const toFundingResourceRow = (fundingResource: PartialFundingResourceAsset, studyId: number, studyName: string, index: number): FundingResourceAsset => ({
+  fundingId: fundingResource.fundingId || `${studyId}-${index}`,
+  studyId,
+  studyName,
+  funderName: (fundingResource.funderName || '').trim(),
+  funderProgram: fundingResource.funderProgram || '',
+  grantNumber: fundingResource.grantNumber || '',
+  projectTitle: fundingResource.projectTitle || '',
+  startDate: fundingResource.startDate || '',
+  endDate: fundingResource.endDate || '',
+  url: fundingResource.url || '',
+  tags: fundingResource.tags || [],
+})
 
 export const fundingResourceAsset: AssetDefinition = {
   label: { singular: 'FundingResource', plural: 'FundingResources' },
@@ -80,19 +95,7 @@ export const fundingResourceAsset: AssetDefinition = {
       for (const [fundingResourceIndex, fundingResource] of studyFundingResources.entries()) {
         // fundingId may be absent from the indexed document; fall back to a
         // composite key so every row in the DataGrid has a unique id.
-        const row: FundingResourceAsset = {
-          fundingId: fundingResource.fundingId || `${bucket.key}-${fundingResourceIndex}`,
-          studyId: bucket.key,
-          studyName: studyData.studyName || '',
-          funderName: (fundingResource.funderName || '').trim(),
-          funderProgram: fundingResource.funderProgram || '',
-          grantNumber: fundingResource.grantNumber || '',
-          projectTitle: fundingResource.projectTitle || '',
-          startDate: fundingResource.startDate || '',
-          endDate: fundingResource.endDate || '',
-          url: fundingResource.url || '',
-          tags: fundingResource.tags || [],
-        }
+        const row = toFundingResourceRow(fundingResource, bucket.key, studyData.studyName || '', fundingResourceIndex)
 
         if (matchesFundingResourceFilters(row, filters)) {
           fundingResources.push(row)
