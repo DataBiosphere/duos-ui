@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import { GridColDef } from '@mui/x-data-grid'
 import { useLibraryData, useLibraryMetadata } from 'src/hooks/useLibraryData'
-import { useLibraryTabCounts, useOptionCorpus, useTypedTabCounts } from 'src/hooks/useLibraryTabCounts'
+import { useLibraryTabCounts, useOptionCorpus, useTypedAssetOptions, useTypedSearchEnabled, useTypedTabCounts } from 'src/hooks/useLibraryTabCounts'
+import { ASSET_FACET_KEYS } from 'src/components/data_library/typedAssets'
 import { useLibraryUrlState } from 'src/hooks/useLibraryUrlState'
 import { computeTabCounts, STUDY_ASSET_TABS } from 'src/hooks/libraryCounts'
 import { ActiveFilterChip, AssetType, AvailableFilters, FilterKey, FilterOption, FilterState, LibraryVersionNew, PaginationState, SortOrder } from 'src/types/library'
@@ -24,16 +25,7 @@ import { SecondaryDataUseTerms } from 'src/components/forms/SecondaryDataUseTerm
 import { getFormattedName } from 'src/components/forms/SelectOptionInterface'
 
 // Filters whose options are read off the corpus rather than a static enum.
-const CORPUS_DERIVED_OPTION_KEYS: Partial<Record<AssetType, FilterKey[]>> = {
-  [AssetType.MODELS]: ['modelAccessManagement', 'modelDataUse', 'modelDataUseModifiers', 'modelFormat', 'modelLicense', 'modelCloud', 'modelTags'],
-  [AssetType.WORKSPACES]: ['workspaceAccessManagement', 'workspaceDataUse', 'workspaceDataUseModifiers', 'workspaceTools', 'workspacePlatform', 'workspaceCloud'],
-  [AssetType.PRESENTATIONS]: ['presentationEvent', 'presentationFormat', 'presentationAccess'],
-  [AssetType.PUBLICATIONS]: ['publicationJournal', 'publicationAccess'],
-  [AssetType.INTELLECTUAL_PROPERTY]: ['ipType', 'ipStatus'],
-  [AssetType.FUNDING_RESOURCES]: ['fundingFunderName'],
-  [AssetType.CLINICAL_TRIALS]: ['clinicalTrialRegistry'],
-  [AssetType.BIOSPECIMENS]: ['biospecimenDataUse'],
-}
+const CORPUS_DERIVED_OPTION_KEYS: Partial<Record<AssetType, FilterKey[]>> = ASSET_FACET_KEYS
 
 /**
  * Panel wording for the secondary data use codes, keyed by the code the index stores.
@@ -79,7 +71,7 @@ const DATA_USE_MODIFIER_LABELS: Record<string, string> = {
  * code, and the region is the whole substance of the restriction.
  */
 const dataUseModifierLabel = (code: string): string =>
-  DATA_USE_MODIFIER_LABELS[code]
+  (Object.hasOwn(DATA_USE_MODIFIER_LABELS, code) ? DATA_USE_MODIFIER_LABELS[code] : undefined)
   ?? (code.startsWith('GS-') ? `Geographic Restriction (${code})` : code)
 
 const ACCESS_MANAGEMENT_OPTIONS: FilterOption[] = [
@@ -124,6 +116,50 @@ const assetDataUseOptions = (items: AssetDataUseItem[]) => {
   }
 }
 
+const ACCESS_MANAGEMENT_KEYS = new Set<FilterKey>(['modelAccessManagement', 'workspaceAccessManagement'])
+const PRIMARY_DATA_USE_KEYS = new Set<FilterKey>(['modelDataUse', 'workspaceDataUse'])
+const DATA_USE_MODIFIER_KEYS = new Set<FilterKey>(['modelDataUseModifiers', 'workspaceDataUseModifiers'])
+
+/** The wording of a typed facet value: data use codes get their labels, other values show as they are. */
+const typedOptionLabel = (key: FilterKey): ((value: string) => string) => {
+  if (PRIMARY_DATA_USE_KEYS.has(key)) {
+    return code => (Object.hasOwn(PRIMARY_DATA_USE_LABELS, code) ? PRIMARY_DATA_USE_LABELS[code] : code)
+  }
+  if (DATA_USE_MODIFIER_KEYS.has(key)) {
+    return dataUseModifierLabel
+  }
+  return value => value
+}
+
+/** The options of the typed facets, worded as the options built from the corpus rows are. */
+const typedOptions = (valuesByKey: Partial<Record<FilterKey, string[]>>): Partial<AvailableFilters> =>
+  Object.fromEntries(Object.entries(valuesByKey).map(([key, values = []]) => {
+    const filterKey = key as FilterKey
+    if (ACCESS_MANAGEMENT_KEYS.has(filterKey)) {
+      return [key, ACCESS_MANAGEMENT_OPTIONS.filter(option => values.includes(option.value))]
+    }
+    const label = typedOptionLabel(filterKey)
+    const unique = [...new Set(values.map(value => value.trim()).filter(Boolean))]
+    return [key, unique.map(value => ({ value, label: label(value) })).sort((a, b) => a.label.localeCompare(b.label))]
+  }))
+
+/** The selected values of the facet keys of every asset tab, so each selection has an option to show. */
+const selectedFacetValues = (filters: FilterState): Partial<Record<FilterKey, string[]>> =>
+  Object.fromEntries(Object.values(ASSET_FACET_KEYS)
+    .flat()
+    .map(key => [key, filters[key] as string[]])
+    .filter(([, values]) => values.length > 0))
+
+/** The facet values of the tab with the selected values of every tab, which a facet may not hold. */
+const withSelectedValues = (
+  facetValues: Partial<Record<FilterKey, string[]>> | undefined,
+  filters: FilterState,
+): Partial<Record<FilterKey, string[]>> => {
+  const selected = selectedFacetValues(filters)
+  const keys = new Set([...Object.keys(facetValues ?? {}), ...Object.keys(selected)]) as Set<FilterKey>
+  return Object.fromEntries([...keys].map(key => [key, [...(facetValues?.[key] ?? []), ...(selected[key] ?? [])]]))
+}
+
 /**
  * @param extraColumnsByTab the columns a page adds to a tab's grid, as it passes them to the grid,
  *   so a sort from the URL is checked against the columns the grid shows
@@ -154,12 +190,17 @@ export function useLibraryPageState(
     return column && column.sortable !== false ? { field: sortField, order: sortOrder as SortOrder } : undefined
   }, [sortField, sortOrder, currentAsset, extraColumns])
 
-  // Every tab except Studies and Datasets renders from the identical shared
+  // With Elasticsearch, every tab except Studies and Datasets renders from the identical shared
   // `studies` aggregation that the tab-counts query already fetches. Those
   // "study-asset" tabs therefore skip their own data query and derive their grid
   // from that single shared response — one full-corpus request per interaction
   // instead of two (the data query + the counts query returned the same corpus).
   const isStudyAssetTab = STUDY_ASSET_TABS.includes(urlState.tab)
+
+  // With the typed search flag on, every tab reads the typed search, and nothing reads Elasticsearch.
+  const typedSearchEnabled = useTypedSearchEnabled()
+  const typedAssetTab = isStudyAssetTab && typedSearchEnabled === true
+  const usesElasticsearch = typedSearchEnabled === false
 
   const {
     data: dataQueryResult,
@@ -172,7 +213,7 @@ export function useLibraryPageState(
     urlState.query ?? '',
     { page: urlState.page, pageSize: urlState.pageSize },
     sort,
-    { enabled: !isStudyAssetTab },
+    { enabled: !isStudyAssetTab || typedAssetTab },
   )
 
   // Tab counts come from a single dedicated query, independent of the active
@@ -186,6 +227,7 @@ export function useLibraryPageState(
     libraryConfig,
     urlState.filters,
     urlState.query ?? '',
+    usesElasticsearch,
   )
 
   // Clauses match whole studies, so a corpus-derived filter would permanently hide
@@ -203,7 +245,7 @@ export function useLibraryPageState(
     libraryConfig,
     optionCorpusFilters,
     urlState.query ?? '',
-    needsOwnCorpus,
+    needsOwnCorpus && usesElasticsearch,
   )
 
   // Each response is paired with the filters it answers, so the transform can
@@ -222,26 +264,29 @@ export function useLibraryPageState(
   // *current* filters — the same inputs the study-asset grids are derived from
   // below — so a badge and its grid always agree, even while a refetch for new
   // filters is in flight and the response is still the previous placeholder.
-  // With the typed search flag on, the Studies and Datasets totals come from the
-  // server, as their grids do; until they load, or if they fail, the shared ones stay.
+  // With the typed search flag on, the server counts every tab by the rules of its grid. A failed
+  // refetch keeps the totals of the previous filters, so a failure shows no totals.
   const { data: typedTabCounts, isError: isTypedCountsError } = useTypedTabCounts(libraryConfig, urlState.filters, urlState.query ?? '')
   const tabCounts = useMemo(() => {
-    const counts = tabCountsResponse ? computeTabCounts(tabCountsResponse, urlState.filters) : undefined
-    // A failed refetch keeps the totals of the previous filters.
-    if (!typedTabCounts || isTypedCountsError) {
-      return counts
+    if (typedTabCounts) {
+      return isTypedCountsError ? undefined : typedTabCounts
     }
-    return {
-      ...counts,
-      [AssetType.STUDIES]: typedTabCounts[AssetType.STUDIES],
-      [AssetType.DATASETS]: typedTabCounts[AssetType.DATASETS],
-    }
+    return tabCountsResponse ? computeTabCounts(tabCountsResponse, urlState.filters) : undefined
   }, [typedTabCounts, isTypedCountsError, tabCountsResponse, urlState.filters])
+
+  const { data: typedOptionValues } = useTypedAssetOptions(
+    libraryConfig,
+    urlState.tab,
+    urlState.filters,
+    urlState.query ?? '',
+    typedAssetTab,
+  )
 
   // Derive the study-asset grid page from the shared tab-counts response using
   // the asset's own transformResponse (which client-side paginates and filters),
   // so a tab's badge and its grid are computed from one identical request and
   // can never disagree. Pagination stays client-side, so paging needs no refetch.
+  // Only with Elasticsearch: the typed search pages an asset tab on the server.
   const derivedStudyAssetData = useMemo(() => {
     if (!isStudyAssetTab || !tabCountsResponse) {
       return undefined
@@ -253,9 +298,11 @@ export function useLibraryPageState(
     )
   }, [isStudyAssetTab, tabCountsResponse, currentAsset, urlState.page, urlState.pageSize, urlState.filters])
 
-  const data = isStudyAssetTab ? derivedStudyAssetData : dataQueryResult
-  const isFetching = isStudyAssetTab ? isCountsFetching : isDataFetching
-  const error = isStudyAssetTab ? countsError : dataError
+  const derivesStudyAssetTab = isStudyAssetTab && !typedAssetTab
+  const data = derivesStudyAssetTab ? derivedStudyAssetData : dataQueryResult
+  // Until config.json says which search to use, an asset tab has neither query running yet.
+  const isFetching = derivesStudyAssetTab ? isCountsFetching || typedSearchEnabled === undefined : isDataFetching
+  const error = derivesStudyAssetTab ? countsError : dataError
 
   const availableFilters: AvailableFilters = useMemo(() => {
     const dacAgg = (metadata?.dac as AggregationResult)?.buckets || []
@@ -349,8 +396,10 @@ export function useLibraryPageState(
       ],
       biospecimenPostMortemIntervalRange: { min: 0, max: 1000000 },
       participantCountRange: { min: 0, max: 100000 },
+      // A selection keeps its option while the tab's options load, and on another tab, which no option request reads.
+      ...(typedSearchEnabled === true && typedOptions(withSelectedValues(typedOptionValues, urlState.filters))),
     }
-  }, [metadata, optionCorpusByAsset])
+  }, [metadata, optionCorpusByAsset, typedOptionValues, typedSearchEnabled, urlState.filters])
 
   const filterSections = useMemo(
     () => getFilterSectionsForAsset(urlState.tab, availableFilters, urlState.filters),
@@ -420,6 +469,7 @@ export function useLibraryPageState(
     isMetadataLoading,
     availableFilters,
     tabCounts,
+    sortingMode: typedAssetTab ? 'server' as const : currentAsset.sortingMode,
     currentAsset,
     filterSections,
     externalFilters,
