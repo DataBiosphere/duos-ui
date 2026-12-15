@@ -22,13 +22,14 @@ export const buildTypedDacDatasetsRequest = (
   dacIds: number[],
   projection: DacProjection,
   offset = 0,
+  limit = TYPED_SEARCH_MAX_PAGE_LIMIT,
 ): TypedSearchRequest => ({
   view: 'datasets',
   scope: { dacIds: [...new Set(dacIds)] },
   projection,
   // The table lists by identifier; the data use lookup has no order to keep.
   ...(projection === 'dacTable' && { sort: { key: 'datasetIdentifier', order: 'asc' as const } }),
-  page: { offset, limit: TYPED_SEARCH_MAX_PAGE_LIMIT },
+  page: { offset, limit },
 })
 
 /** The rows of every page, or null when the server does not find one of the DACs. */
@@ -57,13 +58,14 @@ const fetchAllPages = async <TRow>(dacIds: number[], projection: DacProjection, 
   }
 }
 
-const byIdentifier = (a: DatasetTerm, b: DatasetTerm) =>
-  (a.datasetIdentifier ?? '').localeCompare(b.datasetIdentifier ?? '')
+/** Whether the server finds the DAC; `dataUse` with no rows, as a Member may not ask for `dacTable` alone. */
+const isDacFound = async (dacId: number, signal?: AbortSignal): Promise<boolean> =>
+  (await DataSet.searchTyped(buildTypedDacDatasetsRequest([dacId], 'dataUse', 0, 0), { signal })).found
 
 /**
  * Every dataset of the DACs, as the rows of the DAC Datasets table. One DAC the server does not
- * find, such as a stale role, fails the whole request, so each DAC is then read alone and that one
- * skipped, as Elasticsearch matched no rows for it.
+ * find, such as a stale role, fails the whole request, so the DACs it finds are then read together
+ * and that one skipped, as Elasticsearch matched no rows for it.
  */
 export const fetchTypedDacDatasets = async (dacIds: number[], signal?: AbortSignal): Promise<DatasetTerm[]> => {
   const rows = await fetchAllPages<DatasetTerm>(dacIds, 'dacTable', signal)
@@ -74,8 +76,16 @@ export const fetchTypedDacDatasets = async (dacIds: number[], signal?: AbortSign
   if (uniqueIds.length < 2) {
     return []
   }
-  const rowsByDac = await Promise.all(uniqueIds.map(dacId => fetchAllPages<DatasetTerm>([dacId], 'dacTable', signal)))
-  return rowsByDac.flatMap(dacRows => dacRows ?? []).sort(byIdentifier)
+  const found = await Promise.all(uniqueIds.map(dacId => isDacFound(dacId, signal)))
+  const foundIds = uniqueIds.filter((_, index) => found[index])
+  if (foundIds.length === 0) {
+    return []
+  }
+  const foundRows = await fetchAllPages<DatasetTerm>(foundIds, 'dacTable', signal)
+  if (foundRows === null) {
+    throw new Error('A DAC was not found while its datasets were read')
+  }
+  return foundRows
 }
 
 /** The data use of every dataset of the DAC, by dataset id; none for a DAC the server does not find. */

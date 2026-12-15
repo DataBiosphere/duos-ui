@@ -7,7 +7,7 @@ import {
 } from 'src/components/dac_dataset_table/typedDacDatasets'
 import { DataSet } from 'src/libs/ajax/DataSet'
 import { TypedSearchRequest } from 'src/types/typedSearch'
-import { asWholeResult, loadFixture, mockSearchTyped } from '../../fixtures/typed-search/typedSearchMock'
+import { adapterError, asWholeResult, type ConsentErrorBody, loadFixture, mockSearchTyped } from '../../fixtures/typed-search/typedSearchMock'
 
 vi.mock('src/libs/ajax/DataSet', () => ({ DataSet: { searchTyped: vi.fn() } }))
 
@@ -102,22 +102,35 @@ describe('fetchTypedDacDatasets', () => {
     await expect(fetchTypedDacDatasets([3])).rejects.toThrow('A DAC was not found while its datasets were read')
   })
 
-  it('reads each DAC alone when the server does not find one of them, and skips that one', async () => {
-    const notFound = { found: false as const, message: 'Not found: dacIds' }
+  it('skips a DAC that the server does not find and reads the rest together, a member-only DAC included', async () => {
+    const chairDacId = 3
+    const memberDacId = 8
+    const staleDacId = 999
+    const memberRefusal = loadFixture('datasets/errors/dac-table-for-a-member.json')
     vi.mocked(DataSet.searchTyped).mockImplementation(async (request) => {
       const { dacIds } = request.scope as { dacIds: number[] }
-      if (dacIds.includes(999)) return notFound
-      return { found: true, response: { view: 'datasets', total: 2, page: { offset: 0, limit: 10000 }, results: [
-        { datasetId: dacIds[0] * 10 + 1, datasetIdentifier: `DUOS-${dacIds[0]}1` },
-        { datasetId: dacIds[0] * 10, datasetIdentifier: `DUOS-${dacIds[0]}0` },
-      ] } } as never
+      if (dacIds.includes(staleDacId)) return { found: false, message: 'Not found: dacIds' }
+      if (request.projection === 'dacTable' && !dacIds.includes(chairDacId)) {
+        throw adapterError(400, memberRefusal.body as ConsentErrorBody)
+      }
+      if (request.projection === 'dataUse') return page(1, 0, []) as never
+      return page(2, 0, dacIds.map(dacId => dacId * 10)) as never
     })
 
-    const rows = await fetchTypedDacDatasets([8, 999, 3])
+    const rows = await fetchTypedDacDatasets([chairDacId, memberDacId, staleDacId])
 
-    expect(rows.map(row => row.datasetIdentifier)).toEqual(['DUOS-30', 'DUOS-31', 'DUOS-80', 'DUOS-81'])
-    const scopes = vi.mocked(DataSet.searchTyped).mock.calls.map(([request]) => request.scope)
-    expect(scopes).toEqual([{ dacIds: [8, 999, 3] }, { dacIds: [8] }, { dacIds: [999] }, { dacIds: [3] }])
+    expect(rows.map(row => row.datasetId)).toEqual([30, 80])
+    const requests = vi.mocked(DataSet.searchTyped).mock.calls.map(([request]) => request)
+    expect(requests.at(-1)?.scope).toEqual({ dacIds: [chairDacId, memberDacId] })
+    expect(requests.filter(request => request.projection === 'dataUse').map(request => request.page))
+      .toEqual([{ offset: 0, limit: 0 }, { offset: 0, limit: 0 }, { offset: 0, limit: 0 }])
+  })
+
+  it('returns no rows when the server finds none of the DACs', async () => {
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({ found: false, message: 'Not found: dacIds' })
+
+    await expect(fetchTypedDacDatasets([998, 999])).resolves.toEqual([])
+    expect(DataSet.searchTyped).toHaveBeenCalledTimes(3)
   })
 
   it('returns no rows for a single DAC that the server does not find', async () => {
