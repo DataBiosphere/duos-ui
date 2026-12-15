@@ -75,11 +75,43 @@ describe('useLibraryData with the typed search flag', () => {
     expect(DataSet.searchTyped).not.toHaveBeenCalled()
   })
 
-  it('keeps Elasticsearch for the other tabs when the flag is on', async () => {
+  it('loads the Studies tab through the typed search when the flag is on', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockImplementation(mockSearchTyped(loadFixture('studies/6.1-library-studies-tab.json')))
+
+    const { result } = renderHook(
+      () => useLibraryData(library, AssetType.STUDIES, EMPTY_FILTERS, '', { page: 0, pageSize: 12 }),
+      { wrapper },
+    )
+
+    await waitFor(() => expect(result.current.data?.total).toBe(18))
+    expect(DataSet.searchTyped).toHaveBeenCalledWith({
+      view: 'studies',
+      scope: { library: null },
+      page: { offset: 0, limit: 12 },
+    })
+    expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
+  })
+
+  it('answers a crossed number range on the Studies tab with no rows, without a request', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    const crossed = { ...EMPTY_FILTERS, participantCount: { min: 500, max: 10 } }
+
+    const { result } = renderHook(
+      () => useLibraryData(library, AssetType.STUDIES, crossed, '', { page: 0, pageSize: 12 }),
+      { wrapper },
+    )
+
+    await waitFor(() => expect(result.current.isSuccess && !result.current.isPlaceholderData).toBe(true))
+    expect(result.current.data).toEqual({ items: [], total: 0, aggregations: {} })
+    expect(DataSet.searchTyped).not.toHaveBeenCalled()
+  })
+
+  it('keeps Elasticsearch for the asset tabs when the flag is on', async () => {
     vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
 
     renderHook(
-      () => useLibraryData(library, AssetType.STUDIES, EMPTY_FILTERS, '', { page: 0, pageSize: 25 }),
+      () => useLibraryData(library, AssetType.MODELS, EMPTY_FILTERS, '', { page: 0, pageSize: 25 }),
       { wrapper },
     )
 
