@@ -463,11 +463,10 @@ describe('DAR Review', () => {
   ])('stays on the page with a notification when the typed lookup fails because $failure', async ({ mockLookup }) => {
     vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
     mockLookup()
-    vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
     renderReview({ adminPage: false })
 
-    // The warning renders only after the page has loaded the collection.
-    expect(await screen.findByText(READ_ONLY_WARNING)).toBeInTheDocument()
+    expect(await screen.findByText(/Unable to load the data use terms/)).toBeInTheDocument()
     expect(screen.getByText('Full DAR')).toBeInTheDocument()
     expect(Notifications.showError).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('Error loading data use terms') })
     expect(Navigation.console).not.toHaveBeenCalled()
@@ -516,6 +515,69 @@ describe('DAR Review', () => {
 
     expect(await screen.findByText(/one or more datasets in this request are not available/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('offers no retry when the server refuses the lookup', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockRejectedValue(Object.assign(new Error('Forbidden'), { response: { status: 403 } }))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
+    renderReview({ adminPage: false })
+
+    expect(await screen.findByText(/Contact support if this continues/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('does not call the page read-only to a voter whose lookup failed', async () => {
+    // Loading the buckets marks the votes of the shared DAR as open, so use a copy without the marks.
+    const unmarkedDar = structuredClone(dar) as DarCollection
+    Object.values(unmarkedDar.dars).flatMap(d => Object.values(d.elections ?? {})).flatMap(e => Object.values(e.votes)).forEach((vote) => {
+      delete vote.electionStatus
+    })
+    vi.mocked(Collections.getCollectionById).mockResolvedValue(unmarkedDar)
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockRejectedValue(new Error('Server error'))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
+    renderReview({ adminPage: false })
+
+    expect(await screen.findByText(/you cannot vote until they load/)).toBeInTheDocument()
+    expect(screen.queryByText(READ_ONLY_WARNING)).not.toBeInTheDocument()
+  })
+
+  it('does not mention a failed lookup to a user who has no vote', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockRejectedValue(new Error('Server error'))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+    renderReview({ adminPage: false })
+
+    // The warning renders only after the page has loaded the collection.
+    expect(await screen.findByText(READ_ONLY_WARNING)).toBeInTheDocument()
+    expect(screen.queryByText(/Unable to load the data use terms/)).not.toBeInTheDocument()
+    expect(Notifications.showError).not.toHaveBeenCalled()
+  })
+
+  const withNewerDar = () => {
+    const first = Object.values(dar.dars)[0]
+    return { ...dar, dars: { ...dar.dars, newer: { ...first, id: first.id + 1, referenceId: 'newer', elections: {} } } } as DarCollection
+  }
+  const withOtherDac = () => {
+    const [dataset] = dar.datasets!
+    return { ...dar, datasets: [{ ...dataset, dacId: 2 }, { ...dataset, datasetId: 14, dacId: 1 }] } as DarCollection
+  }
+
+  it.each([
+    { reason: 'their vote is on an older DAR', collection: withNewerDar },
+    { reason: 'their vote is on a dataset of another DAC', collection: withOtherDac },
+  ])('does not mention a failed lookup when $reason, because they get no vote tab', async ({ collection }) => {
+    vi.mocked(Collections.getCollectionById).mockResolvedValue(collection())
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockRejectedValue(new Error('Server error'))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
+    renderReview({ adminPage: false })
+
+    expect(await screen.findByText('Voting History')).toBeInTheDocument()
+    expect(DataSet.searchTyped).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/Unable to load the data use terms/)).not.toBeInTheDocument()
+    expect(Notifications.showError).not.toHaveBeenCalled()
   })
 
   it('takes voting down, not the page body, when a refresh fails', async () => {
@@ -617,7 +679,7 @@ describe('DAR Review', () => {
         }))
         .mockResolvedValueOnce(structuredClone(foundTerms))
       vi.mocked(Collections.getCollectionById).mockImplementation(id => Promise.resolve(id === 777 ? dar : nextDar))
-      vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+      vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
       renderWithLink()
       await waitFor(() => expect(DataSet.searchTyped).toHaveBeenCalledTimes(1))
 
@@ -633,7 +695,7 @@ describe('DAR Review', () => {
       vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
       vi.mocked(DataSet.searchTyped).mockRejectedValueOnce(new Error('Server error'))
       vi.mocked(Collections.getCollectionById).mockImplementation(id => id === 777 ? Promise.resolve(dar) : new Promise(() => {}))
-      vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+      vi.mocked(Storage.getCurrentUser).mockReturnValue(member)
       renderWithLink()
       expect(await screen.findByText(/Unable to load the data use terms/)).toBeInTheDocument()
 

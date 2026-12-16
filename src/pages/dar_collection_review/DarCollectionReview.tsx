@@ -4,8 +4,8 @@ import TabControl from 'src/components/TabControl'
 import ReviewHeader from './ReviewHeader'
 import { reviewTabsSx, tabContainerColor } from './reviewTabStyles'
 import { compact, get, isEmpty, map, toLower, uniq } from 'src/utils/NodashUtil'
-import { updateFinalVote } from 'src/utils/DarCollectionUtils'
-import { binCollectionToBuckets, Bucket, TypedDatasetLookupError } from 'src/utils/BucketUtils'
+import { processVotesForBucket, updateFinalVote } from 'src/utils/DarCollectionUtils'
+import { binCollectionToBuckets, Bucket, findBucketElections, TypedDatasetLookupError } from 'src/utils/BucketUtils'
 import { Config } from 'src/libs/config'
 import { Navigation, Notifications } from 'src/libs/utils'
 import { Storage } from 'src/libs/storage'
@@ -27,7 +27,7 @@ interface DarCollectionReviewProps {
   readOnly?: boolean
 }
 
-const tabsForUser = (user: DuosUser, buckets: Bucket[], adminPage = false): Record<string, string> => {
+const tabsForUser = (user: DuosUser, buckets: Pick<Bucket, 'votes'>[], adminPage = false): Record<string, string> => {
   if (adminPage) {
     return {
       fullDAR: 'Full DAR',
@@ -143,9 +143,18 @@ const loadBuckets = async (collection: DarCollection, dacIds: number[]): Promise
   }
 }
 
-const bucketErrorText = (missing: boolean): string => missing
-  ? 'Unable to load the data use terms because one or more datasets in this request are not available. If you are reviewing this request, you cannot vote on it here.'
-  : 'Unable to load the data use terms right now. If you are reviewing this request, you cannot vote until they load.'
+const bucketErrorText = ({ missing, retryable }: TypedDatasetLookupError): string => {
+  if (missing) return 'Unable to load the data use terms because one or more datasets in this request are not available. If you are reviewing this request, you cannot vote on it here.'
+  if (retryable) return 'Unable to load the data use terms right now. If you are reviewing this request, you cannot vote until they load.'
+  return 'Unable to load the data use terms. If you are reviewing this request, you cannot vote on it here. Contact support if this continues.'
+}
+
+/** The user gets a vote tab once the data use terms load. The copy keeps the vote processing off the collection. */
+const expectsVoteTab = (user: DuosUser, collection: DarCollection, dacIds: number[], adminPage: boolean): boolean => {
+  const votes = [processVotesForBucket(structuredClone(findBucketElections(collection, dacIds)))]
+  const tabs = tabsForUser(user, [{ votes }], adminPage)
+  return 'memberVote' in tabs || 'chairVote' in tabs
+}
 
 /** Each DAR gets its own page instance, so no state, alert, or late request carries over to another DAR. */
 export default function DarCollectionReview({ adminPage = false, readOnly = false }: Readonly<DarCollectionReviewProps>) {
@@ -202,13 +211,15 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
       const dacIds: number[] = adminPage ? [] : uniq(compact(map(user.roles, r => r.dacId)))
 
       // Parallelize async calls
-      const [researcherProfile, { buckets: processedBuckets, error: lookupError }] = await Promise.all([
+      const [researcherProfile, { buckets: processedBuckets, error }] = await Promise.all([
         User.getById(collection.createUserId),
         loadBuckets(collection, dacIds),
       ])
 
       if (superseded()) return
 
+      // Only the vote tabs use the buckets, so a user who gets none does not need to hear of the failure.
+      const lookupError = error && expectsVoteTab(user, collection, dacIds, adminPage) ? error : undefined
       if (lookupError) {
         Notifications.showError({ text: `Error loading data use terms for datasets: ${extractError(lookupError)}` })
       }
@@ -227,7 +238,8 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
       setIsLoading(false)
       setSubcomponentLoading(false)
       setReferenceIdForDocuments(referenceIdForDocuments)
-      setCanVote(userHasOpenDataAccessElection(collection, user.userId))
+      // Without the buckets, the open votes are not marked yet. The lookup alert says why voting is off.
+      setCanVote(lookupError ? undefined : userHasOpenDataAccessElection(collection, user.userId))
     }
     catch {
       if (superseded()) return
@@ -300,8 +312,8 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
         )}
         {bucketError && (
           <Alert severity="error" sx={{ my: 1 }}>
-            <p>{bucketErrorText(bucketError.error.missing)}</p>
-            {!bucketError.error.missing && (
+            <p>{bucketErrorText(bucketError.error)}</p>
+            {bucketError.error.retryable && (
               <RetryLookupButton key={bucketError.request} waitSeconds={bucketError.error.retryWaitSeconds} onRetry={retryBuckets} />
             )}
           </Alert>
