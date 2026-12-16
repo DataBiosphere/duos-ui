@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import React from 'react'
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useNavigate } from 'react-router'
 import userEvent from '@testing-library/user-event'
@@ -12,8 +12,10 @@ import { DarMetrics } from 'src/libs/ajax/DarMetrics'
 import { TerraDataRepo } from 'src/libs/ajax/TerraDataRepo'
 import { DAC } from 'src/libs/ajax/DAC'
 import { Storage } from 'src/libs/storage'
+import { Config } from 'src/libs/config'
 import { DatasetStatisticsDar, DatasetTerm, DataUseSummary } from 'src/types/model'
 import { SnapshotSummaryModel } from 'src/types/tdrModel'
+import typedDatasetPage from '../fixtures/typed-search/datasets/1.8-dataset-page.json'
 
 // Mock the AJAX modules
 vi.mock('src/libs/ajax/DataSet')
@@ -163,6 +165,7 @@ describe('DatasetStatistics', () => {
 
   const renderDatasetStatistics = ({
     dataset = mockDatasetTerm,
+    identifier = 'DUOS-000001',
     dars = mockDarsResponse,
     tdrResponse = mockEmptyTdrResponse,
     tdrError,
@@ -170,6 +173,7 @@ describe('DatasetStatistics', () => {
     dacRules = [],
   }: {
     dataset?: DatasetTerm
+    identifier?: string
     dars?: DatasetStatisticsDar[]
     tdrResponse?: ReturnType<typeof buildTdrResponse>
     tdrError?: Error
@@ -194,7 +198,7 @@ describe('DatasetStatistics', () => {
 
     return render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/dataset/DUOS-000001']}>
+        <MemoryRouter initialEntries={[`/dataset/${identifier}`]}>
           <Routes>
             <Route path="/dataset/:datasetIdentifier" element={<DatasetStatistics />} />
           </Routes>
@@ -212,6 +216,11 @@ describe('DatasetStatistics', () => {
       },
     })
     vi.clearAllMocks()
+    vi.spyOn(Config, 'isTypedSearchEnabled').mockResolvedValue(false)
+  })
+
+  afterEach(() => {
+    vi.mocked(Config.isTypedSearchEnabled).mockRestore()
   })
 
   it('renders the dataset details page', async () => {
@@ -220,6 +229,40 @@ describe('DatasetStatistics', () => {
     expect(await screen.findByText(/DUOS-000001 - Test Dataset/)).toBeTruthy()
     expect(await screen.findByText('Test Study')).toBeTruthy()
     expect(await screen.findByText('Dr. Test PI')).toBeTruthy()
+    expect(DataSet.searchTyped).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { identifier: 'duos-000101', scope: { datasetIdentifiers: ['duos-000101'] } },
+    { identifier: 'DUOS-D101', scope: { datasetIds: [101] } },
+  ])('requests typed detail for $identifier when the flag is enabled', async ({ identifier, scope }) => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({
+      found: true,
+      response: { ...typedDatasetPage.response.body, view: 'datasets' },
+    })
+    renderDatasetStatistics({ identifier })
+
+    expect(await screen.findByText(/DUOS-000101 - Adult Sequencing Cohort/)).toBeTruthy()
+    expect(await screen.findByText('Heart Study')).toBeTruthy()
+    expect(DataSet.searchTyped).toHaveBeenCalledExactlyOnceWith({
+      view: 'datasets',
+      scope,
+      projection: 'detail',
+      page: { offset: 0, limit: 1 },
+    })
+    expect(DatasetMetrics.getDatasetStats).toHaveBeenCalledWith(101)
+    expect(DataSet.searchDatasetIndex).not.toHaveBeenCalled()
+  })
+
+  it('leaves a missing typed dataset empty without loading its history', async () => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({ found: false, message: 'Not found: datasetIdentifiers' })
+    renderDatasetStatistics({ identifier: 'DUOS-999999' })
+
+    expect(await screen.findByText(/Dataset DUOS-999999 not found/)).toBeTruthy()
+    expect(DatasetMetrics.getDatasetStats).not.toHaveBeenCalled()
+    expect(DataSet.searchDatasetIndex).not.toHaveBeenCalled()
   })
 
   it('formats Markdown in the study description', async () => {
