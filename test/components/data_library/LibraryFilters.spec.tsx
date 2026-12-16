@@ -68,7 +68,7 @@ const availableFilters: AvailableFilters = {
   participantCountRange: { min: 0, max: 1000 },
 }
 
-const LibraryFiltersWrapper = ({ filters: initialFilters = EMPTY_FILTERS, onChange: externalOnChange, onClear: externalOnClear, loading = false, assetType = AssetType.DATASETS }: Partial<LibraryFiltersProps> & { assetType?: AssetType }) => {
+const LibraryFiltersWrapper = ({ filters: initialFilters = EMPTY_FILTERS, onChange: externalOnChange, onClear: externalOnClear, loading = false, optionsError = false, assetType = AssetType.DATASETS }: Partial<LibraryFiltersProps> & { assetType?: AssetType }) => {
   const [filters, setFilters] = useState(initialFilters)
 
   const handleOnChange = (newFilters: FilterState) => {
@@ -88,6 +88,7 @@ const LibraryFiltersWrapper = ({ filters: initialFilters = EMPTY_FILTERS, onChan
       onClear={handleOnClear}
       sections={getFilterSectionsForAsset(assetType, availableFilters)}
       loading={loading}
+      optionsError={optionsError}
     />
   )
 }
@@ -184,6 +185,12 @@ describe('LibraryFilters', () => {
     render(<LibraryFiltersWrapper filters={{ ...EMPTY_FILTERS, participantCount: { min: 0 } }} />)
     await user.click(screen.getByText('Participants'))
     expect(screen.getByLabelText('Minimum')).toHaveValue(0)
+  })
+
+  it('says when the filter options failed to load, and keeps the sections', () => {
+    render(<LibraryFiltersWrapper optionsError={true} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load the filter options.')
+    expect(screen.getByText('Access Request Process')).toBeInTheDocument()
   })
 
   it('shows skeletons when loading', () => {

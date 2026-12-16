@@ -107,16 +107,24 @@ describe('useLibraryData with the typed search flag', () => {
     expect(DataSet.searchTyped).not.toHaveBeenCalled()
   })
 
-  it('keeps Elasticsearch for the asset tabs when the flag is on', async () => {
+  it('loads an asset tab through the typed search when the flag is on', async () => {
     vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockImplementation(mockSearchTyped(loadFixture('assets/1.1-models-tab.json')))
 
-    renderHook(
+    const { result } = renderHook(
       () => useLibraryData(library, AssetType.MODELS, EMPTY_FILTERS, '', { page: 0, pageSize: 25 }),
       { wrapper },
     )
 
-    await waitFor(() => expect(DataSet.searchDatasetIndexV2).toHaveBeenCalled())
-    expect(DataSet.searchTyped).not.toHaveBeenCalled()
+    await waitFor(() => expect(result.current.data?.total).toBe(3))
+    expect(result.current.data?.items).toEqual([expect.objectContaining({ modelId: 45, studyId: 7 })])
+    expect(DataSet.searchTyped).toHaveBeenCalledWith({
+      view: 'assets',
+      assetType: 'models',
+      scope: { library: null },
+      page: { offset: 0, limit: 25 },
+    })
+    expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
   })
 })
 
