@@ -2,11 +2,11 @@ import React, { Fragment, useCallback, useEffect, useState } from 'react'
 import { Styles } from 'src/libs/theme'
 import SimpleTable, { CellData, ColumnHeader, TableStyles } from 'src/components/SimpleTable'
 import 'src/pages/dar_application/dar_application.css'
-import { binCollectionToBuckets, Bucket } from 'src/utils/BucketUtils'
+import { binCollectionToBuckets, Bucket, BucketDac } from 'src/utils/BucketUtils'
 import { flatten, isEmpty } from 'src/utils/NodashUtil'
 import { Notifications } from 'src/libs/utils'
 import { extractError } from 'src/utils/ErrorUtils'
-import { DacTerm, Dataset } from 'src/types/model'
+import { Dataset } from 'src/types/model'
 
 const commonStyles: TableStyles = {
   baseStyle: {
@@ -96,7 +96,7 @@ export interface DucAddendumProps {
 export default function DucAddendum(props: Readonly<DucAddendumProps>) {
   const { datasets, isLoading, save, doSubmit } = props
 
-  const [dacs, setDacs] = useState<DacTerm[]>([])
+  const [dacs, setDacs] = useState<BucketDac[]>([])
   const [buckets, setBuckets] = useState<Bucket[]>([])
   const [ducAddendumTable, setDucAddendumTable] = useState<React.ReactNode[]>([])
 

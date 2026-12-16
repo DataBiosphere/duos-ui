@@ -10,7 +10,6 @@ import {
   DarCollection,
   DataAccessRequest,
   Dataset,
-  DatasetTerm,
   DataUseSummary,
   DataUseTerm,
   Election,
@@ -18,8 +17,62 @@ import {
   Vote,
 } from 'src/types/model'
 import { Notifications } from 'src/libs/utils'
-import { extractError } from 'src/utils/ErrorUtils'
+import { extractError, extractStatus } from 'src/utils/ErrorUtils'
 import { ControlledAccessType } from 'src/libs/dataUseTranslation'
+
+export type BucketDac = Pick<DacTerm, 'dacId' | 'dacName'>
+
+interface DatasetBucketTerm {
+  datasetId: number
+  dacId?: number
+  dac?: BucketDac
+  dataUse?: DataUseSummary
+}
+
+// The wait when a 429 has no Retry-After that the browser can read, as in the showcase shelves.
+const RATE_LIMIT_FALLBACK_SECONDS = 60
+
+const rateLimitWaitSeconds = (error: unknown): number => {
+  if (extractStatus(error) !== 429) return 0
+  const { response } = error as { response: { retryAfterSeconds?: number } }
+  return response.retryAfterSeconds ?? RATE_LIMIT_FALLBACK_SECONDS
+}
+
+/**
+ * A failure with no status (such as a network failure), a 429, or a 5xx can go away. Any other
+ * answer stays the same, and so does a body that is not valid JSON (a `SyntaxError`).
+ */
+const isTemporaryFailure = (error: unknown): boolean => {
+  if (error instanceof SyntaxError) return false
+  const status = extractStatus(error)
+  return status === undefined || status === 429 || status >= 500
+}
+
+/** The typed dataset lookup did not give every requested dataset. */
+export class TypedDatasetLookupError extends Error {
+  /** The server answered without one or more of the datasets. */
+  readonly missing: boolean
+  /** The same request can succeed later. */
+  readonly retryable: boolean
+  /** Seconds to wait before a retry: more than 0 only after a 429. */
+  readonly retryWaitSeconds: number
+
+  constructor(message: string, { missing = false, retryable = false, cause }: { missing?: boolean, retryable?: boolean, cause?: unknown } = {}) {
+    super(message, { cause })
+    this.name = 'TypedDatasetLookupError'
+    this.missing = missing
+    this.retryable = retryable
+    this.retryWaitSeconds = rateLimitWaitSeconds(cause)
+  }
+}
+
+interface BucketOptions {
+  /**
+   * Look the data use terms up with the typed Consent search. A failed lookup then rejects with a
+   * `TypedDatasetLookupError`, where the Elasticsearch lookup notifies the user and gives no buckets.
+   */
+  typedSearch?: boolean
+}
 
 export interface Bucket {
   key: string
@@ -32,7 +85,7 @@ export interface Bucket {
   votes: Record<string, VoteGroup>[]
   matchResults: MatchResult[]
   algorithmResult?: AlgorithmResult
-  dacs?: DacTerm[]
+  dacs?: BucketDac[]
 }
 
 interface VoteGroup {
@@ -54,7 +107,7 @@ interface VoteGroup {
  * Step 5: Set the bucket key/label from the dataUse + dataset ids
  * Step 6: Coalesce the algorithm decision per bucket
  */
-export const binCollectionToBuckets = async (collection: Pick<DarCollection, 'datasets'> & Partial<Pick<DarCollection, 'dars'>>, dacIds: number[] = []): Promise<Bucket[]> => {
+export const binCollectionToBuckets = async (collection: Pick<DarCollection, 'datasets'> & Partial<Pick<DarCollection, 'dars'>>, dacIds: number[] = [], { typedSearch = false }: BucketOptions = {}): Promise<Bucket[]> => {
   const buckets: Bucket[] = []
   // Find the most recent DAR
   const recentDar: DataAccessRequest = collection.dars === undefined
@@ -66,7 +119,7 @@ export const binCollectionToBuckets = async (collection: Pick<DarCollection, 'da
   // If we need to restrict the datasets to a particular DAC, do that here.
   const datasets: Dataset[] = filterDatasetsByDACs(dacIds, collection.datasets)
   // Find the DatasetTerms which have preprocessed DataUse objects.
-  const terms = await getDatasetTerms(datasets)
+  const terms = await getDatasetTerms(datasets, typedSearch)
   // Terms don't come with type-specification so we need to modify that manually
   if (terms) {
     for (const term of terms) {
@@ -106,11 +159,11 @@ export const binCollectionToBuckets = async (collection: Pick<DarCollection, 'da
     const datasets: Dataset[] = datasetTermMap.get(key) || []
     const datasetIds = datasets?.map((dataset: Dataset) => dataset.datasetId)
     const dacIds = datasets?.map((dataset: Dataset) => dataset.dacId) || []
-    const dacs: DacTerm[] = terms
-      .filter((term: DatasetTerm) => dacIds.includes(term.dacId))
-      .map((term: DatasetTerm) => term.dac)
-      .filter((dac: DacTerm | undefined) => !isNil(dac))
-      .filter((dac: DacTerm, index: number, self: DacTerm[]) => self.findIndex((d: DacTerm) => d.dacId === dac.dacId) === index)
+    const dacs = terms
+      .filter(term => term.dacId !== undefined && dacIds.includes(term.dacId))
+      .map(term => term.dac)
+      .filter(dac => !isNil(dac))
+      .filter((dac, index, self) => self.findIndex(d => d.dacId === dac.dacId) === index)
 
     const bucket: Bucket = {
       key: '',
@@ -274,37 +327,66 @@ const calculateAlgorithmResultForBucket = (bucket: Bucket): AlgorithmResult => {
 const hasRecordedAbstention = (matchResults: MatchResult[]): boolean =>
   matchResults.some((m: MatchResult) => m.abstain === true)
 
+// The typed search contract caps datasetIds and page.limit at 10,000 per request.
+const DATASET_ID_BATCH_LIMIT = 10000
+
+const getTypedDatasetTerms = async (datasets: Dataset[]): Promise<DatasetBucketTerm[]> => {
+  const ids = [...new Set(datasets.map(dataset => dataset.datasetId))]
+  const terms: DatasetBucketTerm[] = []
+  for (let offset = 0; offset < ids.length; offset += DATASET_ID_BATCH_LIMIT) {
+    const batch = ids.slice(offset, offset + DATASET_ID_BATCH_LIMIT)
+    const result = await DataSet.searchTyped<DatasetBucketTerm>({
+      view: 'datasets',
+      scope: { datasetIds: batch },
+      projection: 'dataUse',
+      page: { offset: 0, limit: batch.length },
+    }).catch((error: unknown) => {
+      throw new TypedDatasetLookupError(extractError(error), { retryable: isTemporaryFailure(error), cause: error })
+    })
+    if (!result.found) throw new TypedDatasetLookupError('One or more datasets could not be found', { missing: true })
+    if (result.response.view !== 'datasets') throw new Error('Dataset lookup returned an unexpected view')
+    const returnedIds = new Set(result.response.results.map(term => term.datasetId))
+    if (batch.some(id => !returnedIds.has(id))) {
+      throw new TypedDatasetLookupError('Dataset lookup did not return all requested datasets', { missing: true })
+    }
+    if (result.response.results.length !== batch.length) throw new Error('Dataset lookup returned unexpected datasets')
+    terms.push(...result.response.results)
+  }
+  return terms
+}
+
 /**
  * Helper function to retrieve DatasetTerms for a list of datasets. This is primarily used to get the pre-processed
  * data use information so the UI doesn't have to reprocess it.
  */
-const getDatasetTerms = async (datasets: Dataset[]): Promise<DatasetTerm[]> => {
-  const datasetQuery = DataSet.searchDatasetIndex({
-    from: 0,
-    size: 10000,
-    query: {
-      bool: {
-        must: [
-          {
-            match: {
-              _index: 'dataset',
-            },
-          },
-          {
-            terms: {
-              _id: datasets.map(dataset => dataset.datasetId),
-            },
-          },
-        ],
-      },
-    },
-  } as ElasticsearchQuery)
+const getDatasetTerms = async (datasets: Dataset[], typedSearch: boolean): Promise<DatasetBucketTerm[]> => {
+  if (typedSearch) {
+    try {
+      return await getTypedDatasetTerms(datasets)
+    }
+    catch (error) {
+      if (error instanceof TypedDatasetLookupError) throw error
+      throw new TypedDatasetLookupError(extractError(error), { cause: error })
+    }
+  }
+
   try {
-    return await datasetQuery
+    return await DataSet.searchDatasetIndex({
+      from: 0,
+      size: 10000,
+      query: {
+        bool: {
+          must: [
+            { match: { _index: 'dataset' } },
+            { terms: { _id: datasets.map(dataset => dataset.datasetId) } },
+          ],
+        },
+      },
+    } as ElasticsearchQuery)
   }
   catch (error) {
     const errorMessage = extractError(error)
     Notifications.showError({ text: `Error loading Dataset Term information for datasets: ${errorMessage}` })
+    return []
   }
-  return []
 }
