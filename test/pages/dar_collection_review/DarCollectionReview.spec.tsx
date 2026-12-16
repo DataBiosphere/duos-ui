@@ -527,11 +527,17 @@ describe('DAR Review', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
-  it('does not call the page read-only to a voter whose lookup failed', async () => {
-    // Loading the buckets marks the votes of the shared DAR as open, so use a copy without the marks.
+  it.each([
+    { status: 'Open', readOnlyWarnings: 0 },
+    { status: 'Closed', readOnlyWarnings: 1 },
+  ])('shows $readOnlyWarnings read-only warnings when the lookup fails and the election is $status', async ({ status, readOnlyWarnings }) => {
+    // Loading the buckets marks the votes of the shared DAR with the election status, so use a copy without the marks.
     const unmarkedDar = structuredClone(dar) as DarCollection
-    Object.values(unmarkedDar.dars).flatMap(d => Object.values(d.elections ?? {})).flatMap(e => Object.values(e.votes)).forEach((vote) => {
-      delete vote.electionStatus
+    Object.values(unmarkedDar.dars).flatMap(d => Object.values(d.elections ?? {})).forEach((election) => {
+      election.status = status
+      Object.values(election.votes).forEach((vote) => {
+        delete vote.electionStatus
+      })
     })
     vi.mocked(Collections.getCollectionById).mockResolvedValue(unmarkedDar)
     vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
@@ -540,7 +546,7 @@ describe('DAR Review', () => {
     renderReview({ adminPage: false })
 
     expect(await screen.findByText(/you cannot vote until they load/)).toBeInTheDocument()
-    expect(screen.queryByText(READ_ONLY_WARNING)).not.toBeInTheDocument()
+    expect(screen.queryAllByText(READ_ONLY_WARNING)).toHaveLength(readOnlyWarnings)
   })
 
   it('does not mention a failed lookup to a user who has no vote', async () => {

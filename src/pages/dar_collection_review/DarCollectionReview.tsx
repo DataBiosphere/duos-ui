@@ -149,9 +149,12 @@ const bucketErrorText = ({ missing, retryable }: TypedDatasetLookupError): strin
   return 'Unable to load the data use terms. If you are reviewing this request, you cannot vote on it here. Contact support if this continues.'
 }
 
-/** The user gets a vote tab once the data use terms load. The copy keeps the vote processing off the collection. */
+/**
+ * The user gets a vote tab once the data use terms load. Like a successful load, this marks the votes
+ * of the collection with their election status, which `userHasOpenDataAccessElection` needs.
+ */
 const expectsVoteTab = (user: DuosUser, collection: DarCollection, dacIds: number[], adminPage: boolean): boolean => {
-  const votes = [processVotesForBucket(structuredClone(findBucketElections(collection, dacIds)))]
+  const votes = [processVotesForBucket(findBucketElections(collection, dacIds))]
   const tabs = tabsForUser(user, [{ votes }], adminPage)
   return 'memberVote' in tabs || 'chairVote' in tabs
 }
@@ -238,8 +241,7 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
       setIsLoading(false)
       setSubcomponentLoading(false)
       setReferenceIdForDocuments(referenceIdForDocuments)
-      // Without the buckets, the open votes are not marked yet. The lookup alert says why voting is off.
-      setCanVote(lookupError ? undefined : userHasOpenDataAccessElection(collection, user.userId))
+      setCanVote(userHasOpenDataAccessElection(collection, user.userId))
     }
     catch {
       if (superseded()) return
