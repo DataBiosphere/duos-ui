@@ -4,14 +4,16 @@ import TabControl from 'src/components/TabControl'
 import ReviewHeader from './ReviewHeader'
 import { reviewTabsSx, tabContainerColor } from './reviewTabStyles'
 import { compact, get, isEmpty, map, toLower, uniq } from 'src/utils/NodashUtil'
-import { updateFinalVote } from 'src/utils/DarCollectionUtils'
-import { binCollectionToBuckets, Bucket } from 'src/utils/BucketUtils'
+import { processVotesForBucket, updateFinalVote } from 'src/utils/DarCollectionUtils'
+import { binCollectionToBuckets, Bucket, findBucketElections, TypedDatasetLookupError } from 'src/utils/BucketUtils'
+import { Config } from 'src/libs/config'
 import { Navigation, Notifications } from 'src/libs/utils'
 import { Storage } from 'src/libs/storage'
 import MultiDatasetVotingTab from './MultiDatasetVotingTab'
 import { Collections } from 'src/libs/ajax/Collections'
 import DataAccessRequestApplication from '../dar_application/DataAccessRequestApplication'
 import VotingHistory from './VotingHistory'
+import { RetryLookupButton } from 'src/components/RetryLookupButton'
 import ManualReviewWarningBanner from 'src/components/ManualReviewWarningBanner'
 import { APPROVED_VOTETYPES, ElectionStatus, ElectionType, userHasOpenDataAccessElection } from 'src/utils/DarUtils'
 import { extractError } from 'src/utils/ErrorUtils.js'
@@ -25,7 +27,7 @@ interface DarCollectionReviewProps {
   readOnly?: boolean
 }
 
-const tabsForUser = (user: DuosUser, buckets: Bucket[], adminPage = false): Record<string, string> => {
+const tabsForUser = (user: DuosUser, buckets: Pick<Bucket, 'votes'>[], adminPage = false): Record<string, string> => {
   if (adminPage) {
     return {
       fullDAR: 'Full DAR',
@@ -127,7 +129,37 @@ const getDarDetails = (collection: DarCollection): { darInfo?: Partial<DataAcces
   }
 }
 
-/** Each DAR gets its own page instance, so no state or late request carries over to another DAR. */
+/**
+ * The page is still useful without the data use terms, so a failed typed lookup gives its error
+ * instead of a redirect to the console. Each other error still redirects.
+ */
+const loadBuckets = async (collection: DarCollection, dacIds: number[]): Promise<{ buckets: Bucket[], error?: TypedDatasetLookupError }> => {
+  try {
+    return { buckets: await binCollectionToBuckets(collection, dacIds, { typedSearch: await Config.isTypedSearchEnabled() }) }
+  }
+  catch (error) {
+    if (!(error instanceof TypedDatasetLookupError)) throw error
+    return { buckets: [], error }
+  }
+}
+
+const bucketErrorText = ({ missing, retryable }: TypedDatasetLookupError): string => {
+  if (missing) return 'Unable to load the data use terms because one or more datasets in this request are not available. If you are reviewing this request, you cannot vote on it here.'
+  if (retryable) return 'Unable to load the data use terms right now. If you are reviewing this request, you cannot vote until they load.'
+  return 'Unable to load the data use terms. If you are reviewing this request, you cannot vote on it here. Contact support if this continues.'
+}
+
+/**
+ * The user gets a vote tab once the data use terms load. Like a successful load, this marks the votes
+ * of the collection with their election status, which `userHasOpenDataAccessElection` needs.
+ */
+const expectsVoteTab = (user: DuosUser, collection: DarCollection, dacIds: number[], adminPage: boolean): boolean => {
+  const votes = [processVotesForBucket(findBucketElections(collection, dacIds))]
+  const tabs = tabsForUser(user, [{ votes }], adminPage)
+  return 'memberVote' in tabs || 'chairVote' in tabs
+}
+
+/** Each DAR gets its own page instance, so no state, alert, or late request carries over to another DAR. */
 export default function DarCollectionReview({ adminPage = false, readOnly = false }: Readonly<DarCollectionReviewProps>) {
   const params = useParams()
   const collectionId = Number(params.collectionId)
@@ -147,16 +179,18 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
   const [tabs, setTabs] = useState<Record<string, string>>({
     fullDAR: 'Full DAR',
   })
-  // The tab that the user opened. Until they open one, or while a failed load takes it away, the
+  // The tab that the user opened. Until they open one, or while a failed lookup takes it away, the
   // page shows the left-most tab (Vote when the user has one).
   const [openedTab, setOpenedTab] = useState<string>()
   const tabLabels = Object.values(tabs)
   const selectedTab = openedTab !== undefined && tabLabels.includes(openedTab) ? openedTab : tabLabels[0]
   const [researcherProfile, setResearcherProfile] = useState<DuosUser | Record<string, never>>({})
   const [dataUseBuckets, setDataUseBuckets] = useState<Bucket[]>([])
+  const [bucketError, setBucketError] = useState<{ error: TypedDatasetLookupError, request: number }>()
   // Only the newest init may update the page, so a slow one cannot show older votes.
   const latestRequest = useRef(0)
   const mounted = useRef(false)
+  const pageHeader = useRef<HTMLDivElement>(null)
   const [dacIds, setDacIds] = useState<number[]>([])
   const [canVote, setCanVote] = useState<boolean | undefined>(undefined)
 
@@ -180,16 +214,24 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
       const dacIds: number[] = adminPage ? [] : uniq(compact(map(user.roles, r => r.dacId)))
 
       // Parallelize async calls
-      const [researcherProfile, processedBuckets] = await Promise.all([
+      const [researcherProfile, { buckets: processedBuckets, error }] = await Promise.all([
         User.getById(collection.createUserId),
-        binCollectionToBuckets(collection, dacIds),
+        loadBuckets(collection, dacIds),
       ])
 
       if (superseded()) return
 
+      // Only the vote tabs use the buckets, so a user who gets none does not need to hear of the failure.
+      const lookupError = error && expectsVoteTab(user, collection, dacIds, adminPage) ? error : undefined
+      if (lookupError) {
+        Notifications.showError({ text: `Error loading data use terms for datasets: ${extractError(lookupError)}` })
+      }
+
       const approvedDatasetNames = getApprovedDatasetsFromLatestDar(collection || { dars: {} } as DarCollection, dacIds)
 
+      // A failed refresh drops the loaded buckets: their votes can be out of date, and voting must not use them.
       setDataUseBuckets(processedBuckets)
+      setBucketError(lookupError && { error: lookupError, request })
       setCollection(collection)
       setDarInfo(darInfo ?? {})
       setResearcherProfile(researcherProfile)
@@ -209,6 +251,14 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
       await Navigation.console(user, navigate)
     }
   }, [adminPage, navigate, collectionId])
+
+  const retryBuckets = () => {
+    // The button goes away with the alert, so give its focus to the page header first.
+    pageHeader.current?.focus()
+    setBucketError(undefined)
+    setSubcomponentLoading(true)
+    void init()
+  }
 
   // Votes are grouped into buckets (by DataUse), so applying a final vote will update all votes in the  bucket.
   // Define updateFinalVote as a callback function so that its function definition can be updated alongside dataUseBucket
@@ -256,10 +306,18 @@ function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Requir
 
   return (
     <div className="collection-review-page">
-      <div className="review-page-header" style={{ padding: '0 clamp(0.8rem, 2.5vw, 2.2rem)' }}>
+      <div ref={pageHeader} tabIndex={-1} className="review-page-header" style={{ padding: '0 clamp(0.8rem, 2.5vw, 2.2rem)' }}>
         {canVote === false && (
           <Alert severity="warning" data-cy="vote-read-only-warning" sx={{ my: 1 }}>
             This vote page is read-only. Click vote on the DAR table entry or look at the voting history tab for details.
+          </Alert>
+        )}
+        {bucketError && (
+          <Alert severity="error" sx={{ my: 1 }}>
+            <p>{bucketErrorText(bucketError.error)}</p>
+            {bucketError.error.retryable && (
+              <RetryLookupButton key={bucketError.request} waitSeconds={bucketError.error.retryWaitSeconds} onRetry={retryBuckets} />
+            )}
           </Alert>
         )}
         <ReviewHeader
