@@ -2,7 +2,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { FundingResourceStudyAggregationResponse, ElasticsearchQuery, ElasticsearchResponse, QueryClause, PartialFundingResourceAsset } from 'src/types/elastic'
 import { FilterState, FundingResourceAsset, PaginationState, SortState } from 'src/types/library'
 import { makeFundingResourceColumns } from 'src/components/data_library/columns/fundingResourceColumns'
-import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
+import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray } from 'src/components/data_library/assets/definition'
 import { isFilterActive } from 'src/components/data_library/filterRegistry'
 
 // The Elasticsearch clause for fundingDate only decides which *studies* enter
@@ -43,7 +43,7 @@ export const toFundingResourceRow = (fundingResource: PartialFundingResourceAsse
   startDate: fundingResource.startDate || '',
   endDate: fundingResource.endDate || '',
   url: fundingResource.url || '',
-  tags: fundingResource.tags || [],
+  tags: toStringArray(fundingResource.tags),
 })
 
 export const fundingResourceAsset: AssetDefinition = {

@@ -105,6 +105,18 @@ describe('fromTypedAssetRow', () => {
     }))
   })
 
+  it.each([
+    AssetType.CLINICAL_TRIALS,
+    AssetType.PUBLICATIONS,
+    AssetType.PRESENTATIONS,
+    AssetType.INTELLECTUAL_PROPERTY,
+    AssetType.FUNDING_RESOURCES,
+  ])('wraps the tags of a %s row that an older registration holds as one text', (assetType) => {
+    const row = { studyId: 9, studyName: 'Lung Study', assetKey: 'pos:0', tags: 'cardiology' }
+
+    expect(fromTypedAssetRow(assetType, row)).toEqual(expect.objectContaining({ tags: ['cardiology'] }))
+  })
+
   it('refuses a tab without asset rows', () => {
     expect(() => fromTypedAssetRow(AssetType.STUDIES, firstRow('assets/1.1-models-tab.json'))).toThrow('The studies tab has no asset rows')
   })

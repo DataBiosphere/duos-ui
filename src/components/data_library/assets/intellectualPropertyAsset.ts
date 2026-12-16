@@ -2,7 +2,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { ElasticsearchQuery, ElasticsearchResponse, IntellectualPropertyStudyAggregationResponse, QueryClause, PartialIntellectualPropertyAsset } from 'src/types/elastic'
 import { FilterState, IntellectualPropertyAsset, PaginationState, SortState } from 'src/types/library'
 import { makeIntellectualPropertyColumns } from 'src/components/data_library/columns/intellectualPropertyColumns'
-import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
+import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray } from 'src/components/data_library/assets/definition'
 import { isFilterActive } from 'src/components/data_library/filterRegistry'
 
 // The Elasticsearch clause for ipFiledDate only decides which *studies* enter
@@ -47,7 +47,7 @@ export const toIntellectualPropertyRow = (ip: PartialIntellectualPropertyAsset, 
   status: (ip.status || '').trim(),
   url: ip.url || '',
   contact: ip.contact || '',
-  tags: ip.tags || [],
+  tags: toStringArray(ip.tags),
 })
 
 export const intellectualPropertyAsset: AssetDefinition = {

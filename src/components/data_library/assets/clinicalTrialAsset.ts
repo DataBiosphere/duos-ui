@@ -8,7 +8,7 @@ import {
 } from 'src/types/elastic'
 import { ClinicalTrialAsset, FilterState, PaginationState, SortState } from 'src/types/library'
 import { makeClinicalTrialColumns } from 'src/components/data_library/columns/clinicalTrialColumns'
-import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
+import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray } from 'src/components/data_library/assets/definition'
 import { ClinicalTrialInterventionType, ClinicalTrialPhase, ClinicalTrialStatus } from 'src/types/model'
 
 const includesIgnoreCase = (source: string | undefined, values: string[]) => {
@@ -69,7 +69,7 @@ export const toClinicalTrialRow = (trial: PartialClinicalTrialAsset, studyId: nu
   description: trial.description || '',
   phase: trial.phase as ClinicalTrialPhase || '',
   url: trial.url || '',
-  tags: trial.tags || [],
+  tags: toStringArray(trial.tags),
 })
 
 export const clinicalTrialAsset: AssetDefinition = {

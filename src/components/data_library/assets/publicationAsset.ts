@@ -2,7 +2,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { ElasticsearchQuery, ElasticsearchResponse, PublicationStudyAggregationResponse, QueryClause, PartialPublicationAsset } from 'src/types/elastic'
 import { FilterState, PaginationState, PublicationAsset, SortState } from 'src/types/library'
 import { makePublicationColumns } from 'src/components/data_library/columns/publicationColumns'
-import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
+import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray } from 'src/components/data_library/assets/definition'
 import { isFilterActive } from 'src/components/data_library/filterRegistry'
 
 // The clauses only pick which studies are aggregated, so every publication of a
@@ -50,7 +50,7 @@ export const toPublicationRow = (pub: PartialPublicationAsset, studyId: number, 
   doi: pub.doi || '',
   url: pub.url || '',
   access: (pub.access || '').trim(),
-  tags: pub.tags || [],
+  tags: toStringArray(pub.tags),
 })
 
 export const publicationAsset: AssetDefinition = {

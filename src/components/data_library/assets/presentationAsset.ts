@@ -2,7 +2,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { ElasticsearchQuery, ElasticsearchResponse, PresentationStudyAggregationResponse, QueryClause, PartialPresentationAsset } from 'src/types/elastic'
 import { FilterState, PaginationState, PresentationAsset, SortState } from 'src/types/library'
 import { makePresentationColumns } from 'src/components/data_library/columns/presentationColumns'
-import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG } from 'src/components/data_library/assets/definition'
+import { AssetDefinition, ColumnsProps, LibraryPage, LibraryRow, STUDIES_AGG, toStringArray } from 'src/components/data_library/assets/definition'
 import { isFilterActive } from 'src/components/data_library/filterRegistry'
 
 // The clauses only pick which studies are aggregated, so every presentation of a
@@ -53,7 +53,7 @@ export const toPresentationRow = (pres: PartialPresentationAsset, studyId: numbe
   location: pres.location || '',
   format: (pres.format || '').trim(),
   access: (pres.access || '').trim(),
-  tags: pres.tags || [],
+  tags: toStringArray(pres.tags),
 })
 
 export const presentationAsset: AssetDefinition = {
