@@ -33,6 +33,10 @@ updates:
       - "pnpm"
     commit-message:
       prefix: "[DT-400-pnpm]"
+    ignore:
+      # Vitest can't read jsdom 31.3 Blobs: vitest-dev/vitest#12288
+      - dependency-name: "jsdom"
+        versions: ["31.3.x"]
     groups:
       pnpm-major:
         patterns:
