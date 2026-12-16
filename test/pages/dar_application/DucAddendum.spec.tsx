@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import DucAddendum from 'src/pages/dar_application/DucAddendum'
 import { Config } from 'src/libs/config'
+import * as BucketUtils from 'src/utils/BucketUtils'
 import type { DatasetTerm, Dataset, DuosUser, StudyTerm, UserTerm } from 'src/types/model'
 import type { TypedSearchResult } from 'src/types/typedSearch'
 
@@ -181,7 +182,7 @@ describe('DucAddendum', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await act(async () => resolve({ found: false, message: 'Not found: datasetIds' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load all requested datasets')
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load all requested datasets. Review your dataset selection, and save your changes before submitting.')
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
@@ -219,6 +220,23 @@ describe('DucAddendum', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('DAC 0001')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
+  })
+
+  it.each([
+    { failure: 'the server refuses the lookup', mockFailure: () => vi.mocked(DataSet.searchTyped).mockRejectedValue(Object.assign(new Error('Forbidden'), { response: { status: 403 } })) },
+    { failure: 'the bucketing throws', mockFailure: () => {
+      vi.mocked(DataSet.searchTyped).mockResolvedValue(foundFirstDataset)
+      vi.spyOn(BucketUtils, 'binCollectionToBuckets').mockRejectedValueOnce(new Error('unexpected'))
+    } },
+  ])('explains why submit is off, with no retry, when $failure', async ({ mockFailure }) => {
+    vi.mocked(Config.isTypedSearchEnabled).mockResolvedValue(true)
+    mockFailure()
+
+    await renderDucAddendum([mockDatasets[0]])
+
+    expect(screen.getByRole('alert')).toHaveTextContent('you cannot submit this request now')
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
   })
 
   it('holds the retry for the Retry-After of a 429', async () => {
