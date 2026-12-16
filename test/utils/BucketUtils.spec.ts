@@ -452,13 +452,13 @@ describe('BucketUtils', () => {
     const failure = () => binCollectionToBuckets({ datasets }, [], { typedSearch: true }).catch((error: unknown) => error)
 
     lookup.mockResolvedValueOnce({ found: false, message: 'Not found: datasetIds' })
-    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true })
+    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true, retryable: false })
 
     lookup.mockResolvedValueOnce({
       found: true,
       response: { view: 'datasets', total: 0, page: { offset: 0, limit: 1 }, results: [] },
     })
-    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true })
+    expect(await failure()).toMatchObject({ name: 'TypedDatasetLookupError', missing: true, retryable: false })
 
     // Every dataset is present, so the user's selection is not the problem.
     const duplicate = { datasetId: datasets[0].datasetId }
@@ -466,16 +466,35 @@ describe('BucketUtils', () => {
       found: true,
       response: { view: 'datasets', total: 2, page: { offset: 0, limit: 1 }, results: [duplicate, duplicate] },
     })
-    expect(await failure()).toMatchObject({ missing: false, retryWaitSeconds: 0 })
+    expect(await failure()).toMatchObject({ missing: false, retryable: false, retryWaitSeconds: 0 })
 
     lookup.mockRejectedValueOnce(Object.assign(new Error('slow down'), { response: { status: 429 } }))
-    expect(await failure()).toMatchObject({ missing: false, retryWaitSeconds: 60 })
+    expect(await failure()).toMatchObject({ missing: false, retryable: true, retryWaitSeconds: 60 })
 
     const cause = Object.assign(new Error('Too many requests'), { response: { status: 429, retryAfterSeconds: 7 } })
     lookup.mockRejectedValueOnce(cause)
     const error = await failure()
     expect(error).toBeInstanceOf(TypedDatasetLookupError)
-    expect(error).toMatchObject({ message: 'Too many requests', missing: false, retryWaitSeconds: 7, cause })
+    expect(error).toMatchObject({ message: 'Too many requests', missing: false, retryable: true, retryWaitSeconds: 7, cause })
+  })
+
+  it.each([
+    { failure: 'a network failure', status: undefined, retryable: true },
+    { failure: 'a 503', status: 503, retryable: true },
+    { failure: 'a 400', status: 400, retryable: false },
+    { failure: 'a 403', status: 403, retryable: false },
+  ])('marks $failure as retryable: $retryable', async ({ status, retryable }) => {
+    vi.spyOn(DataSet, 'searchTyped').mockRejectedValue(Object.assign(new Error('failed'), status && { response: { status } }))
+
+    await expect(binCollectionToBuckets({ datasets: [dar_collection.datasets[0]] }, [], { typedSearch: true }))
+      .rejects.toMatchObject({ missing: false, retryable })
+  })
+
+  it('does not mark a response that is not valid JSON as retryable', async () => {
+    vi.spyOn(DataSet, 'searchTyped').mockRejectedValue(new SyntaxError('Unexpected token'))
+
+    await expect(binCollectionToBuckets({ datasets: [dar_collection.datasets[0]] }, [], { typedSearch: true }))
+      .rejects.toMatchObject({ missing: false, retryable: false })
   })
 
   it('asks for a repeated dataset once in the typed lookup', async () => {
