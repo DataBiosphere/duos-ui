@@ -135,14 +135,19 @@ export const useTypedAssetOptions = (
   const request = isAssetTab
     ? buildTypedAssetOptionsRequest(libraryConfig, assetType as keyof typeof ASSET_FACET_KEYS, filters, queryTerm)
     : undefined
+  // The request leaves out a crossed range, so the key carries it.
+  const crossed = hasCrossedNumberRange(filters)
   return useQuery({
-    queryKey: [TYPED_ASSET_OPTIONS_QUERY_KEY, libraryConfig.key, request],
-    queryFn: () => fetchTypedAssetOptionValues(request as TypedSearchRequest),
-    enabled: enabled && isAssetTab && !hasCrossedNumberRange(filters),
+    queryKey: [TYPED_ASSET_OPTIONS_QUERY_KEY, libraryConfig.key, request, crossed],
+    // The server refuses a crossed range, which the grids answer with no rows, so there is nothing to offer.
+    queryFn: async (): Promise<Partial<Record<FilterKey, string[]>>> => crossed ? {} : fetchTypedAssetOptionValues(request as TypedSearchRequest),
+    enabled: enabled && isAssetTab,
     staleTime: 5 * 60 * 1000,
     retry: 1,
     retryDelay: typedSearchRetryDelay,
-    placeholderData: (previousData?: Partial<Record<FilterKey, string[]>>) => previousData,
+    // Only within a tab: another tab's options name other filters, so a new tab shows as loading instead.
+    placeholderData: (previousData, previousQuery) =>
+      (previousQuery?.queryKey[2] as TypedSearchRequest | undefined)?.assetType === request?.assetType ? previousData : undefined,
   })
 }
 

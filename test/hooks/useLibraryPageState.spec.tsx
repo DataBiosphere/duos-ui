@@ -151,6 +151,15 @@ describe('useLibraryPageState — the typed search flag on', () => {
     expect(vi.mocked(useTypedAssetOptions).mock.calls.at(-1)).toEqual([libraryConfig, AssetType.MODELS, EMPTY_FILTERS, '', true])
   })
 
+  it('passes on the loading and error state of the typed options', () => {
+    vi.mocked(useTypedAssetOptions).mockReturnValue({ data: undefined, isLoading: true, isError: true } as unknown as ReturnType<typeof useTypedAssetOptions>)
+    setup(AssetType.MODELS)
+    const { result } = renderHook(() => useLibraryPageState(libraryConfig))
+
+    expect(result.current.isOptionsLoading).toBe(true)
+    expect(result.current.isOptionsError).toBe(true)
+  })
+
   it('words the typed options of the tab as the options built from the rows', () => {
     vi.mocked(useTypedAssetOptions).mockReturnValue({
       data: {

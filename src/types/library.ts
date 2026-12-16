@@ -203,6 +203,7 @@ export interface LibraryFiltersProps {
   onClear: () => void
   sections: LibraryFilterSection[]
   loading?: boolean
+  optionsError?: boolean
   isOpen?: boolean
   onToggle?: () => void
   externalFilters?: ActiveFilterChip[]

@@ -274,7 +274,11 @@ export function useLibraryPageState(
     return tabCountsResponse ? computeTabCounts(tabCountsResponse, urlState.filters) : undefined
   }, [typedTabCounts, isTypedCountsError, tabCountsResponse, urlState.filters])
 
-  const { data: typedOptionValues } = useTypedAssetOptions(
+  const {
+    data: typedOptionValues,
+    isLoading: isOptionsLoading,
+    isError: isOptionsError,
+  } = useTypedAssetOptions(
     libraryConfig,
     urlState.tab,
     urlState.filters,
@@ -467,6 +471,8 @@ export function useLibraryPageState(
     isFetching,
     error,
     isMetadataLoading,
+    isOptionsLoading,
+    isOptionsError,
     availableFilters,
     tabCounts,
     sortingMode: typedAssetTab ? 'server' as const : currentAsset.sortingMode,

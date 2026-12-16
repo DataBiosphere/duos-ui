@@ -59,6 +59,8 @@ export const LibraryPageShell: React.FC<LibraryPageShellProps> = ({
     isFetching,
     error,
     isMetadataLoading,
+    isOptionsLoading,
+    isOptionsError,
     tabCounts,
     filterSections,
     externalFilters,
@@ -123,7 +125,8 @@ export const LibraryPageShell: React.FC<LibraryPageShellProps> = ({
             sections={filterSections}
             externalFilters={externalFilters}
             onRemoveExternalFilter={handleRemoveExternalFilter}
-            loading={isMetadataLoading}
+            loading={isMetadataLoading || isOptionsLoading}
+            optionsError={isOptionsError}
             isOpen={!urlState.hideFilters}
             onToggle={handleToggleFilters}
           />
