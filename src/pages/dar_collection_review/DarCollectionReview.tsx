@@ -118,10 +118,24 @@ const userIsDacUser = (user: DuosUser): boolean => {
   return user.roles?.some(role => role.roleId === 2 || role.roleId === 1) ?? false
 }
 
+/** The first DAR data and the first reference ID in the collection. They can come from different DARs. */
+const getDarDetails = (collection: DarCollection): { darInfo?: Partial<DataAccessRequestData>, referenceIdForDocuments?: string } => {
+  const dars = Object.values(collection.dars)
+  return {
+    darInfo: dars.find(d => !isEmpty(d.data))?.data,
+    referenceIdForDocuments: dars.find(d => !isEmpty(d.referenceId))?.referenceId,
+  }
+}
+
+/** Each DAR gets its own page instance, so no state or late request carries over to another DAR. */
 export default function DarCollectionReview({ adminPage = false, readOnly = false }: Readonly<DarCollectionReviewProps>) {
-  usePageTitle('DAR Review')
   const params = useParams()
   const collectionId = Number(params.collectionId)
+  return <CollectionReview key={`${adminPage}-${collectionId}`} collectionId={collectionId} adminPage={adminPage} readOnly={readOnly} />
+}
+
+function CollectionReview({ collectionId, adminPage, readOnly }: Readonly<Required<DarCollectionReviewProps> & { collectionId: number }>) {
+  usePageTitle('DAR Review')
   const navigate = useNavigate()
   const [collection, setCollection] = useState<DarCollection | Record<string, never>>({})
   const [collectionWithHistory, setCollectionWithHistory] = useState<DarCollection | Record<string, never>>({})
@@ -133,29 +147,34 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
   const [tabs, setTabs] = useState<Record<string, string>>({
     fullDAR: 'Full DAR',
   })
-  const [selectedTab, setSelectedTab] = useState(tabs.fullDAR)
-  const initialTabSelected = useRef(false)
+  // The tab that the user opened. Until they open one, or while a failed load takes it away, the
+  // page shows the left-most tab (Vote when the user has one).
+  const [openedTab, setOpenedTab] = useState<string>()
+  const tabLabels = Object.values(tabs)
+  const selectedTab = openedTab !== undefined && tabLabels.includes(openedTab) ? openedTab : tabLabels[0]
   const [researcherProfile, setResearcherProfile] = useState<DuosUser | Record<string, never>>({})
   const [dataUseBuckets, setDataUseBuckets] = useState<Bucket[]>([])
+  // Only the newest init may update the page, so a slow one cannot show older votes.
+  const latestRequest = useRef(0)
+  const mounted = useRef(false)
   const [dacIds, setDacIds] = useState<number[]>([])
   const [canVote, setCanVote] = useState<boolean | undefined>(undefined)
 
   const init = useCallback(async () => {
+    // A vote that finishes after the user leaves still calls this.
+    if (!mounted.current) return
     const user = Storage.getCurrentUser()
+    const request = ++latestRequest.current
+    const superseded = () => !mounted.current || request !== latestRequest.current
     try {
       const collection = await Collections.getCollectionById(collectionId)
       if (adminPage || userIsDacUser(user)) {
-        setCollectionWithHistory(await Collections.getCollectionByIdWithElectionHistory(collectionId))
+        const withHistory = await Collections.getCollectionByIdWithElectionHistory(collectionId)
+        if (superseded()) return
+        setCollectionWithHistory(withHistory)
       }
 
-      // Find darInfo and referenceIdForDocuments in one pass
-      let darInfo: Partial<DataAccessRequestData> | undefined
-      let referenceIdForDocuments: string | undefined
-      for (const d of Object.values(collection.dars)) {
-        if (!darInfo && !isEmpty(d.data)) darInfo = d.data
-        if (!referenceIdForDocuments && !isEmpty(d.referenceId)) referenceIdForDocuments = d.referenceId
-        if (darInfo && referenceIdForDocuments) break
-      }
+      const { darInfo, referenceIdForDocuments } = getDarDetails(collection)
 
       // If this is NOT an admin view, we need to filter buckets by the user's DACs
       const dacIds: number[] = adminPage ? [] : uniq(compact(map(user.roles, r => r.dacId)))
@@ -166,6 +185,8 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
         binCollectionToBuckets(collection, dacIds),
       ])
 
+      if (superseded()) return
+
       const approvedDatasetNames = getApprovedDatasetsFromLatestDar(collection || { dars: {} } as DarCollection, dacIds)
 
       setDataUseBuckets(processedBuckets)
@@ -173,14 +194,7 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
       setDarInfo(darInfo ?? {})
       setResearcherProfile(researcherProfile)
       setApprovedDatasets(approvedDatasetNames)
-      const updatedTabs = tabsForUser(user, processedBuckets, adminPage)
-      setTabs(updatedTabs)
-      // Open on the left-most tab (Vote when the user has one). Guarded so the Chair Vote
-      // tab's re-init does not pull the user back off the tab they just opened.
-      if (!initialTabSelected.current) {
-        initialTabSelected.current = true
-        setSelectedTab(Object.values(updatedTabs)[0])
-      }
+      setTabs(tabsForUser(user, processedBuckets, adminPage))
       setDacIds(dacIds)
       setIsLoading(false)
       setSubcomponentLoading(false)
@@ -188,6 +202,7 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
       setCanVote(userHasOpenDataAccessElection(collection, user.userId))
     }
     catch {
+      if (superseded()) return
       Notifications.showError({
         text: 'Error initializing Data Access Request collection page. You have been redirected to your console',
       })
@@ -200,6 +215,14 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
   const updateFinalVoteFn = useCallback((key: string, votePayload: Record<string, unknown>, voteIds: number[]) => {
     return updateFinalVote({ key, votePayload, voteIds, dataUseBuckets, setDataUseBuckets })
   }, [dataUseBuckets])
+
+  // Before the effect that loads the DAR, because init does nothing while this is false.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   useEffect(() => {
     try {
@@ -217,7 +240,7 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
 
   useEffect(() => {
     try {
-      if (toLower(selectedTab) === 'chair vote') {
+      if (toLower(openedTab ?? '') === 'chair vote') {
         // Intentionally setting loading state when switching tabs.
         // oxlint-disable-next-line react/react-compiler
         setSubcomponentLoading(true)
@@ -229,7 +252,7 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
         text: 'Failed to initialize collection for chair tab',
       })
     }
-  }, [selectedTab, init])
+  }, [openedTab, init])
 
   return (
     <div className="collection-review-page">
@@ -270,9 +293,9 @@ export default function DarCollectionReview({ adminPage = false, readOnly = fals
       </div>
       <div className="review-page-body" style={{ marginTop: '1rem', padding: '1rem clamp(0.8rem, 2.5vw, 2.2rem) 0', backgroundColor: tabContainerColor }}>
         <TabControl
-          labels={Object.values(tabs)}
+          labels={tabLabels}
           selectedTab={selectedTab}
-          setSelectedTab={setSelectedTab}
+          setSelectedTab={setOpenedTab}
           isLoading={isLoading}
           sx={reviewTabsSx}
           isDisabled={isLoading || subcomponentLoading}
