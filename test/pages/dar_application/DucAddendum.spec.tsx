@@ -182,7 +182,7 @@ describe('DucAddendum', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await act(async () => resolve({ found: false, message: 'Not found: datasetIds' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load all requested datasets. Review your dataset selection, and save your changes before submitting.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load all requested datasets. Review your dataset selection, and save your changes before submitting. Contact support if this continues.')
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()

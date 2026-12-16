@@ -266,7 +266,7 @@ export default function DucAddendum(props: Readonly<DucAddendumProps>) {
       <h3 style={{ marginBottom: '2rem' }}>Please review the datasets you requested grouped by their data use terms below, and click &quot;Submit&quot; below to send your data access request to the DAC(s).</h3>
 
       {lookupStatus === 'missing' && (
-        <p role="alert">Unable to load all requested datasets. Review your dataset selection, and save your changes before submitting.</p>
+        <p role="alert">Unable to load all requested datasets. Review your dataset selection, and save your changes before submitting. Contact support if this continues.</p>
       )}
       {lookupStatus === 'failed' && (
         <div role="alert">
