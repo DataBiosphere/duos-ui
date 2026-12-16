@@ -72,7 +72,7 @@ export type TooltipPlacement = 'top' | 'right' | 'bottom' | 'left'
 
 /**
  * Creates a data use display component with tooltips
- * @param {DatasetTerm} dataset - DatasetTerm object
+ * @param dataset - Dataset ID and its data use terms
  * @param {string} divClass - CSS class for the div
  * @param {CSSProperties} divStyle - CSS style properties for the div
  * @param {string} spanClass - CSS class for the span
@@ -86,7 +86,7 @@ export function createDataUseDisplay({
   spanClass,
   tooltipPlace = 'right',
 }: {
-  dataset: DatasetTerm
+  dataset: HasDataUse & Pick<DatasetTerm, 'datasetId'>
   divClass?: string
   divStyle?: CSSProperties
   spanClass?: string
