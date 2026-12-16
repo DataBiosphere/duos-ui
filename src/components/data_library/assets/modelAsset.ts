@@ -1,5 +1,5 @@
 import { GridColDef } from '@mui/x-data-grid'
-import { ElasticsearchQuery, ElasticsearchResponse, ModelStudyAggregationResponse, QueryClause } from 'src/types/elastic'
+import { ElasticsearchQuery, ElasticsearchResponse, ModelStudyAggregationResponse, QueryClause, PartialModelAsset } from 'src/types/elastic'
 import { FilterState, ModelAsset, PaginationState, SortState } from 'src/types/library'
 import { makeModelColumns } from 'src/components/data_library/columns/modelColumns'
 import { matchesAssetDataUseFilters, toAssetDataUseFields } from 'src/libs/assetDataUse'
@@ -43,6 +43,27 @@ const matchesModelFilters = (model: ModelAsset, filters?: FilterState) => {
 
   return filters.modelTags.length === 0 || (model.tags || []).some(tag => includesIgnoreCase(tag, filters.modelTags))
 }
+
+/** One row of the tab, from an entry of the study's list (Elasticsearch) or a typed search row. */
+export const toModelRow = (model: PartialModelAsset & { modelId: number }, studyId: number, studyName: string): ModelAsset => ({
+  modelId: model.modelId,
+  studyId,
+  studyName,
+  duosIdentifier: model.duosIdentifier || '',
+  name: model.name || '',
+  description: model.description || '',
+  url: model.url || '',
+  format: (model.format || '').trim(),
+  license: (model.license || '').trim(),
+  cloud: toStringArray(model.cloud),
+  trainedOnDatasets: toStringArray(model.trainedOnDatasets),
+  maintainer: {
+    name: model.maintainer?.name || '',
+    email: model.maintainer?.email || '',
+  },
+  tags: toStringArray(model.tags),
+  ...toAssetDataUseFields(model),
+})
 
 export const modelAsset: AssetDefinition = {
   label: { singular: 'AI Model', plural: 'AI Models' },
@@ -94,25 +115,7 @@ export const modelAsset: AssetDefinition = {
     for (const bucket of buckets) {
       const studyData = bucket.study_details?.hits?.hits?.[0]?._source?.study || {}
       for (const model of withRowIds(studyData.assets?.models, 'modelId')) {
-        const row: ModelAsset = {
-          modelId: model.modelId,
-          studyId: bucket.key,
-          studyName: studyData.studyName || '',
-          duosIdentifier: model.duosIdentifier || '',
-          name: model.name || '',
-          description: model.description || '',
-          url: model.url || '',
-          format: (model.format || '').trim(),
-          license: (model.license || '').trim(),
-          cloud: toStringArray(model.cloud),
-          trainedOnDatasets: toStringArray(model.trainedOnDatasets),
-          maintainer: {
-            name: model.maintainer?.name || '',
-            email: model.maintainer?.email || '',
-          },
-          tags: toStringArray(model.tags),
-          ...toAssetDataUseFields(model),
-        }
+        const row = toModelRow(model, bucket.key, studyData.studyName || '')
 
         if (matchesModelFilters(row, filters)) {
           models.push(row)

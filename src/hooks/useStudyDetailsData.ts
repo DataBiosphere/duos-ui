@@ -1,12 +1,20 @@
-import { useState } from 'react'
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { keepPreviousData, QueryClient, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   chairOrMemberDacIds,
   RequestActivityAccess,
   requestActivityAccess,
 } from 'src/components/dar_analytics/requestActivityAccess'
 import { datasetAsset } from 'src/components/data_library/assets/datasetAsset'
+import { typedSearchRetryDelay } from 'src/components/data_library/typedDatasets'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { isTypedSearchEnabled } from 'src/libs/config'
+import {
+  fetchTypedStudyGrid,
+  fetchTypedStudyHeader,
+  fetchTypedStudySelection,
+  toTypedStudyDetailsPage,
+} from 'src/components/study_details/typedStudyDetails'
 import { DatasetMetrics } from 'src/libs/ajax/DatasetMetrics'
 import { Study } from 'src/libs/ajax/Study'
 import { StudyComments } from 'src/libs/ajax/StudyComments'
@@ -17,6 +25,7 @@ import { chain, intersection } from 'src/utils/NodashUtil'
 import { AggregationResult, ElasticsearchQuery } from 'src/types/elastic'
 import { ExportableDatasets, PaginationState, SortState, StudyCardData } from 'src/types/library'
 import { DatasetTerm, StudyTerm, StudyRecommendation } from 'src/types/model'
+import { TypedSearchRowsResponse } from 'src/types/typedSearch'
 import { EnumerateSnapshotModel, SnapshotSummaryModel } from 'src/types/tdrModel'
 
 const STUDY_ASSETS_QUERY_KEY = 'study-assets'
@@ -172,8 +181,9 @@ const EMPTY_EXPORTABLE_DATASETS: ExportableDatasets = {}
 interface StudyDetailsPage {
   items: DatasetTerm[]
   total: number
-  study?: StudyTerm
+  study?: Partial<StudyTerm> & Pick<StudyTerm, 'studyId'>
   participantCount?: number
+  notFound?: boolean
 }
 
 interface StudyDetailsAggregation {
@@ -220,34 +230,66 @@ export const buildStudyDatasetsQuery = (
   }
 }
 
+export const STUDY_HEADER_QUERY_KEY = 'study-details-header'
+
+/** The typed header of the study, read once per study rather than with each grid page; null with the flag off. */
+const useTypedStudyHeader = (studyId: string) => useQuery({
+  queryKey: [STUDY_HEADER_QUERY_KEY, studyId],
+  enabled: studyId.length > 0,
+  queryFn: async ({ signal }) => (await isTypedSearchEnabled()) ? fetchTypedStudyHeader(studyId, signal) : null,
+  staleTime: STUDY_STALE_TIME,
+  retryDelay: typedSearchRetryDelay,
+})
+
+/** A typed grid page, joined with the header outside the query so neither waits for or caches the other. */
+interface TypedStudyGrid {
+  typedGrid: TypedSearchRowsResponse<DatasetTerm> | null
+}
+
 export const useStudyDatasets = (
   studyId: string,
   pagination: PaginationState,
   sort?: SortState,
-) => useQuery({
-  queryKey: [STUDY_DATASETS_QUERY_KEY, studyId, pagination, sort],
-  enabled: studyId.length > 0,
-  queryFn: async (): Promise<StudyDetailsPage> => {
-    const response = await DataSet.searchDatasetIndexV2(
-      buildStudyDatasetsQuery(studyId, pagination, sort),
-    )
-    const page = datasetAsset.transformResponse(response, pagination)
-    const studyAggregation = response.aggregations?.study_details as StudyDetailsAggregation | undefined
-    const participantAggregation = response.aggregations?.total_participants as AggregationResult | undefined
-    const items = page.items as DatasetTerm[]
+) => {
+  const header = useTypedStudyHeader(studyId)
+  const grid = useQuery({
+    queryKey: [STUDY_DATASETS_QUERY_KEY, studyId, pagination, sort],
+    enabled: studyId.length > 0,
+    // Read the signal only when typed: TanStack Query cancels a query that reads it, and Elasticsearch takes none.
+    queryFn: async (context): Promise<StudyDetailsPage | TypedStudyGrid> => {
+      if (await isTypedSearchEnabled()) {
+        return { typedGrid: await fetchTypedStudyGrid(studyId, pagination, sort, context.signal) }
+      }
+      const response = await DataSet.searchDatasetIndexV2(
+        buildStudyDatasetsQuery(studyId, pagination, sort),
+      )
+      const page = datasetAsset.transformResponse(response, pagination)
+      const studyAggregation = response.aggregations?.study_details as StudyDetailsAggregation | undefined
+      const participantAggregation = response.aggregations?.total_participants as AggregationResult | undefined
+      const items = page.items as DatasetTerm[]
 
-    return {
-      items,
-      total: page.total,
-      study: studyAggregation?.hits?.hits?.[0]?._source?.study ?? items[0]?.study,
-      participantCount: participantAggregation?.value,
+      return {
+        items,
+        total: page.total,
+        study: studyAggregation?.hits?.hits?.[0]?._source?.study ?? items[0]?.study,
+        participantCount: participantAggregation?.value,
+      }
+    },
+    // Hold the previous page's rows while the next one loads, so paging and sorting don't
+    // collapse the grid to its empty state and back.
+    placeholderData: keepPreviousData,
+    staleTime: STUDY_STALE_TIME,
+    retryDelay: typedSearchRetryDelay,
+  })
+  // A header that is loading or failed leaves the grid rows to name the study.
+  const data = useMemo((): StudyDetailsPage | undefined => {
+    if (grid.data === undefined || !('typedGrid' in grid.data)) {
+      return grid.data
     }
-  },
-  // Hold the previous page's rows while the next one loads, so paging and sorting don't
-  // collapse the grid to its empty state and back.
-  placeholderData: keepPreviousData,
-  staleTime: STUDY_STALE_TIME,
-})
+    return toTypedStudyDetailsPage(grid.data.typedGrid, header.data ?? null)
+  }, [grid.data, header.data])
+  return { ...grid, data }
+}
 
 export const STUDY_SELECTABLE_IDS_QUERY_KEY = 'study-details-selectable-ids'
 
@@ -257,28 +299,57 @@ export const STUDY_SELECTABLE_IDS_QUERY_KEY = 'study-details-selectable-ids'
  * page already covers the whole study whenever `total` fits in one page, which is the common
  * case, so this only costs a request for studies larger than the page size.
  */
-export const useStudySelectableDatasetIds = (studyId: string, total: number, enabled: boolean) => useQuery({
-  queryKey: [STUDY_SELECTABLE_IDS_QUERY_KEY, studyId, total],
-  enabled: enabled && studyId.length > 0 && total > 0,
-  queryFn: async (): Promise<number[]> => {
-    const pagination = { page: 0, pageSize: total }
-    // Asks for the study's datasets in one request. Elasticsearch refuses a `size` beyond
-    // index.max_result_window (10,000 by default), so this is bounded by how large a study can
-    // get: the largest in production holds 67 datasets, three orders of magnitude below the
-    // limit. If a study ever did exceed it the request fails rather than truncating, and the
-    // caller then selects nothing at all and says so, rather than defaulting to the page in view
-    // - a partial default is the one outcome worse than none, since 'Apply for Access' would
-    // silently request a subset. Paging or a bulk-id endpoint is the fix if studies ever
-    // approach that size.
-    // Same query the grid runs, so the two can't disagree about which datasets belong here.
-    const response = await DataSet.searchDatasetIndexV2(buildStudyDatasetsQuery(studyId, pagination))
-    const page = datasetAsset.transformResponse(response, pagination)
-    return (page.items as DatasetTerm[])
-      .filter(dataset => datasetAsset.isRowSelectable(dataset))
-      .map(dataset => dataset.datasetId)
+export const STUDY_SELECTION_ROWS_QUERY_KEY = 'study-details-selection-rows'
+
+/**
+ * The selection rows of the whole study, cached so the selectable ids and the DAC ids read them once.
+ * Rows that do not match the grid's dataset count fail, as a partial selection is worse than none.
+ */
+const fetchStudySelectionRows = (queryClient: QueryClient, studyId: string, total: number) => queryClient.fetchQuery({
+  queryKey: [STUDY_SELECTION_ROWS_QUERY_KEY, studyId, total],
+  queryFn: async ({ signal }) => {
+    const rows = await fetchTypedStudySelection(studyId, signal)
+    if (rows.length !== total) {
+      throw new Error('The datasets of the study do not match the grid')
+    }
+    return rows
   },
   staleTime: STUDY_STALE_TIME,
+  // The callers retry; a mismatch above would fail the same way again.
+  retry: false,
 })
+
+export const useStudySelectableDatasetIds = (studyId: string, total: number, enabled: boolean) => {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: [STUDY_SELECTABLE_IDS_QUERY_KEY, studyId, total],
+    enabled: enabled && studyId.length > 0 && total > 0,
+    queryFn: async (): Promise<number[]> => {
+      if (await isTypedSearchEnabled()) {
+        return (await fetchStudySelectionRows(queryClient, studyId, total))
+          .filter(dataset => datasetAsset.isRowSelectable(dataset as DatasetTerm))
+          .map(dataset => dataset.datasetId)
+      }
+      const pagination = { page: 0, pageSize: total }
+      // Asks for the study's datasets in one request. Elasticsearch refuses a `size` beyond
+      // index.max_result_window (10,000 by default), so this is bounded by how large a study can
+      // get: the largest in production holds 67 datasets, three orders of magnitude below the
+      // limit. If a study ever did exceed it the request fails rather than truncating, and the
+      // caller then selects nothing at all and says so, rather than defaulting to the page in view
+      // - a partial default is the one outcome worse than none, since 'Apply for Access' would
+      // silently request a subset. Paging or a bulk-id endpoint is the fix if studies ever
+      // approach that size.
+      // Same query the grid runs, so the two can't disagree about which datasets belong here.
+      const response = await DataSet.searchDatasetIndexV2(buildStudyDatasetsQuery(studyId, pagination))
+      const page = datasetAsset.transformResponse(response, pagination)
+      return (page.items as DatasetTerm[])
+        .filter(dataset => datasetAsset.isRowSelectable(dataset))
+        .map(dataset => dataset.datasetId)
+    },
+    staleTime: STUDY_STALE_TIME,
+    retryDelay: typedSearchRetryDelay,
+  })
+}
 
 export const STUDY_DAC_IDS_QUERY_KEY = 'study-details-dac-ids'
 
@@ -287,18 +358,25 @@ export const STUDY_DAC_IDS_QUERY_KEY = 'study-details-dac-ids'
  * grid page. As for the selectable ids above, `enabled` is the caller's job: the grid page already
  * covers the whole study whenever `total` fits in one page.
  */
-export const useStudyDacIds = (studyId: string, total: number, enabled: boolean) => useQuery({
-  queryKey: [STUDY_DAC_IDS_QUERY_KEY, studyId, total],
-  enabled: enabled && studyId.length > 0 && total > 0,
-  queryFn: async (): Promise<Array<number | undefined>> => {
-    const pagination = { page: 0, pageSize: total }
-    // The query the grid and the selectable ids run, so none can disagree about the study's datasets.
-    const response = await DataSet.searchDatasetIndexV2(buildStudyDatasetsQuery(studyId, pagination))
-    const page = datasetAsset.transformResponse(response, pagination)
-    return (page.items as DatasetTerm[]).map(dataset => dataset.dacId)
-  },
-  staleTime: STUDY_STALE_TIME,
-})
+export const useStudyDacIds = (studyId: string, total: number, enabled: boolean) => {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: [STUDY_DAC_IDS_QUERY_KEY, studyId, total],
+    enabled: enabled && studyId.length > 0 && total > 0,
+    queryFn: async (): Promise<Array<number | undefined>> => {
+      if (await isTypedSearchEnabled()) {
+        return (await fetchStudySelectionRows(queryClient, studyId, total)).map(dataset => dataset.dacId)
+      }
+      const pagination = { page: 0, pageSize: total }
+      // The query the grid and the selectable ids run, so none can disagree about the study's datasets.
+      const response = await DataSet.searchDatasetIndexV2(buildStudyDatasetsQuery(studyId, pagination))
+      const page = datasetAsset.transformResponse(response, pagination)
+      return (page.items as DatasetTerm[]).map(dataset => dataset.dacId)
+    },
+    staleTime: STUDY_STALE_TIME,
+    retryDelay: typedSearchRetryDelay,
+  })
+}
 
 /**
  * What to offer the signed-in user of the study's reports on denied and pending requests: see
