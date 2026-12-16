@@ -80,6 +80,7 @@ describe('fetchTypedStudyDetailsPage', () => {
       dataCustodianEmail: ['custodian@example.org'],
     })
     expect(page.participantCount).toBe(9800)
+    expect(vi.mocked(DataSet.searchTyped).mock.calls.map(([request]) => request.scope)).toEqual([{ studyId: 7 }, { studyId: 7 }])
     expect(vi.mocked(DataSet.searchTyped).mock.calls.every(([, options]) => options?.signal === signal)).toBe(true)
   })
 
@@ -130,13 +131,18 @@ describe('fetchTypedStudyDetailsPage', () => {
     await expect(fetchTypedStudyDetailsPage('999', { page: 0, pageSize: 25 })).resolves.toEqual({
       items: [],
       total: 0,
-      study: undefined,
-      participantCount: undefined,
+      notFound: true,
     })
   })
 
-  it.each(['', 'abc', '0', '1.5'])('sends no request for the study id %j', async (studyId) => {
-    await expect(fetchTypedStudyDetailsPage(studyId, { page: 0, pageSize: 25 })).resolves.toEqual({ items: [], total: 0 })
+  it('drops the header when the grid is not found, as a cached header can outlive the access of the user', () => {
+    const header = { studyId: 42, studyName: 'Kidney Study', dataCustodianEmail: ['custodian@example.org'], totalParticipants: 9800 }
+
+    expect(toTypedStudyDetailsPage(null, header)).toEqual({ items: [], total: 0, notFound: true })
+  })
+
+  it.each(['', 'abc', '0', '1.5', '0x10', '1e1', '+7', '007', ' 7 '])('sends no request for the study id %j', async (studyId) => {
+    await expect(fetchTypedStudyDetailsPage(studyId, { page: 0, pageSize: 25 })).resolves.toEqual({ items: [], total: 0, notFound: true })
     expect(DataSet.searchTyped).not.toHaveBeenCalled()
   })
 })
@@ -201,6 +207,14 @@ describe('fetchTypedStudySelection', () => {
     vi.mocked(DataSet.searchTyped)
       .mockResolvedValueOnce(selectionPage(20000, 0, 10000, Array.from({ length: 10000 }, (_, index) => index + 1)) as never)
       .mockResolvedValueOnce(selectionPage(10500, 10000, 10000, [10001]) as never)
+
+    await expect(fetchTypedStudySelection('7')).rejects.toThrow('The datasets of the study changed while they were read')
+  })
+
+  it('fails when a dataset leaves and another joins between pages, so a row repeats under the same total', async () => {
+    vi.mocked(DataSet.searchTyped)
+      .mockResolvedValueOnce(selectionPage(5, 0, 3, [1, 2, 3]) as never)
+      .mockResolvedValueOnce(selectionPage(5, 3, 3, [3, 4]) as never)
 
     await expect(fetchTypedStudySelection('7')).rejects.toThrow('The datasets of the study changed while they were read')
   })

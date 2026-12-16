@@ -33,12 +33,17 @@ export interface TypedStudyDetailsPage {
   total: number
   study?: Partial<StudyTerm> & Pick<StudyTerm, 'studyId'>
   participantCount?: number
+  /** The server found no study of this id that the user can see; it answers hidden and unknown studies alike. */
+  notFound?: boolean
 }
 
 /** The study id of the route, or undefined when it cannot name a study. */
 const toStudyId = (studyId: string): number | undefined => {
+  if (!/^[1-9]\d*$/.test(studyId)) {
+    return undefined
+  }
   const id = Number(studyId)
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined
+  return Number.isSafeInteger(id) ? id : undefined
 }
 
 /** One page of rows, or null for a study that the server does not find or the user cannot see. */
@@ -112,13 +117,17 @@ export const fetchTypedStudyHeader = async (studyId: string, signal?: AbortSigna
  * The page of the study grid with its header. Without a header, such as for the creator of a
  * dataset of a hidden study, the grid rows name the study and give the participant total, as the
  * Elasticsearch aggregations did; the page then falls back to the study record as it does today.
+ * A grid that is not found drops the header too, as a cached header can outlive the user's access.
  */
 export const toTypedStudyDetailsPage = (
   grid: TypedSearchRowsResponse<DatasetTerm> | null,
   header: StudyHeaderRow | null,
 ): TypedStudyDetailsPage => {
-  const items = grid?.results ?? []
-  const total = grid?.total ?? 0
+  if (grid === null) {
+    return { items: [], total: 0, notFound: true }
+  }
+  const items = grid.results
+  const total = grid.total
   const counts = items.map(item => item.participantCount).filter((count): count is number => typeof count === 'number')
   // Every row must have a count, or the sum is not the study's total.
   const summable = items.length > 0 && items.length >= total && counts.length === items.length
@@ -152,6 +161,10 @@ export const fetchTypedStudySelection = async (studyId: string, signal?: AbortSi
     }
     rows.push(...response.results)
     if (rows.length >= response.total) {
+      // A dataset that left and another that joined between pages keep the total but repeat or skip a row.
+      if (new Set(rows.map(row => row.datasetId)).size !== response.total) {
+        throw new Error('The datasets of the study changed while they were read')
+      }
       return rows
     }
     if (response.results.length === 0) {
