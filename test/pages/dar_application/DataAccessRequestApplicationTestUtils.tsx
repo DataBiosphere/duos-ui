@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import { Config } from 'src/libs/config'
 import Modal from 'react-modal'
 import { clickById } from '../../test-utils'
 
@@ -6,6 +7,7 @@ import { clickById } from '../../test-utils'
 // render: ScrollableTabs calls window.scrollTo (unimplemented in jsdom), and AsyncConfirmationDialog
 // opens a react-modal Modal, which warns without an app element set for accessibility.
 export const setupTestEnvironment = () => {
+  vi.spyOn(Config, 'isTypedSearchEnabled').mockResolvedValue(false)
   window.scrollTo = vi.fn()
   let appRoot = document.getElementById('root')
   if (!appRoot) {
