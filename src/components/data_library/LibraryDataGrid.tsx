@@ -48,6 +48,7 @@ export const LibraryDataGrid: React.FC<LibraryDataGridExtendedProps> = ({
   onPaginationChange,
   sortModel,
   onSortChange,
+  sortingMode,
   selectedDatasetIds,
   onSelectionChange,
   // No `= {}` default: whether the caller supplies exports at all is the signal for emitting the
@@ -142,7 +143,7 @@ export const LibraryDataGrid: React.FC<LibraryDataGridExtendedProps> = ({
         paginationModel={paginationModel}
         paginationMode="server"
         onPaginationModelChange={onPaginationChange}
-        sortingMode={asset.sortingMode}
+        sortingMode={sortingMode ?? asset.sortingMode}
         sortModel={sortModel}
         onSortModelChange={(model) => {
           onSortChange(model.map(item => ({

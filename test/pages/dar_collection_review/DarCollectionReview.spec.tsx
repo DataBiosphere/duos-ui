@@ -1,20 +1,21 @@
-import React from 'react'
+import React, { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter, Routes, Route } from 'react-router'
+import { Link, MemoryRouter, Routes, Route } from 'react-router'
 import DarCollectionReview from 'src/pages/dar_collection_review/DarCollectionReview'
 import { Collections } from 'src/libs/ajax/Collections'
 import { User } from 'src/libs/ajax/User'
 import { Storage } from 'src/libs/storage'
 import { Match } from 'src/libs/ajax/Match'
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { Navigation, Notifications } from 'src/libs/utils'
 import { VOTE_TYPES } from 'src/utils/DarUtils'
 import { DarCollection, Dataset, DatasetTerm, DuosUser, MatchResult } from 'src/types/model'
 
 // Default tab, so it mounts in every test; its /config.json fetch rejects unhandled under Node.
 vi.mock('src/pages/dar_application/DataAccessRequestApplication', () => ({
-  default: () => null,
+  default: () => <div data-testid="full-dar" />,
 }))
 
 vi.mock('src/libs/ajax/Collections', () => ({
@@ -367,6 +368,89 @@ describe('DAR Review', () => {
     expect(screen.queryByText('Voting History')).not.toBeInTheDocument()
     expect(screen.queryByText('Chair Vote')).not.toBeInTheDocument()
     expect(screen.queryByText('Vote')).not.toBeInTheDocument()
+  })
+
+  it('shows a tab that exists when a refresh takes the open vote tab away', async () => {
+    // With no member vote, the chair gets the Chair Vote tab, and opening it loads the DAR again.
+    const chairOnlyDar = structuredClone(dar)
+    delete Object.values(chairOnlyDar.dars)[0].elections![8888].votes![8676]
+    vi.mocked(Collections.getCollectionById).mockResolvedValue(chairOnlyDar)
+    vi.mocked(DataSet.searchDatasetIndex).mockResolvedValueOnce(structuredClone(terms)).mockRejectedValueOnce(new Error('Server error'))
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(chair)
+    renderReview({ adminPage: false })
+
+    fireEvent.click(await screen.findByText('Chair Vote'))
+
+    expect(await screen.findByTestId('full-dar')).toBeInTheDocument()
+    expect(screen.queryByText('Chair Vote')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Full DAR' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('keeps the newest load of the same DAR when an older one finishes last', async () => {
+    // StrictMode runs the load effect twice, so two loads of one DAR overlap.
+    let resolveOlder!: (collection: DarCollection) => void
+    vi.mocked(Collections.getCollectionById)
+      .mockImplementationOnce(() => new Promise<DarCollection>((resolve) => {
+        resolveOlder = resolve
+      }))
+      .mockResolvedValueOnce({ ...dar, darCode: 'DAR-NEW' })
+    vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/dar_collection/777']}>
+          <Routes>
+            <Route path="/dar_collection/:collectionId" element={<DarCollectionReview />} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    )
+    expect(await screen.findByText(/DAR-NEW/)).toBeInTheDocument()
+
+    await act(async () => resolveOlder({ ...dar, darCode: 'DAR-OLD' }))
+
+    expect(screen.getByText(/DAR-NEW/)).toBeInTheDocument()
+    expect(screen.queryByText(/DAR-OLD/)).not.toBeInTheDocument()
+  })
+
+  describe('when the user opens another DAR before the first one loads', () => {
+    const nextDar = { ...dar, darCollectionId: 778, darCode: 'DAR-778' }
+    let resolveFirst!: (collection: DarCollection) => void
+    let rejectFirst!: (error: Error) => void
+
+    beforeEach(async () => {
+      vi.mocked(Collections.getCollectionById).mockImplementation(id => id === 777
+        ? new Promise<DarCollection>((resolve, reject) => {
+            resolveFirst = resolve
+            rejectFirst = reject
+          })
+        : Promise.resolve(nextDar))
+      vi.mocked(Storage.getCurrentUser).mockReturnValue(researcher)
+      render(
+        <MemoryRouter initialEntries={['/dar_collection/777']}>
+          <Link to="/dar_collection/778">next</Link>
+          <Routes>
+            <Route path="/dar_collection/:collectionId" element={<DarCollectionReview />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      fireEvent.click(screen.getByText('next'))
+      expect(await screen.findByText(/DAR-778/)).toBeInTheDocument()
+    })
+
+    it('ignores the late result of the first one', async () => {
+      await act(async () => resolveFirst(dar))
+
+      expect(screen.getByText(/DAR-778/)).toBeInTheDocument()
+      expect(screen.queryByText(/DAR-XXX/)).not.toBeInTheDocument()
+    })
+
+    it('does not redirect when the first one fails late', async () => {
+      await act(async () => rejectFirst(new Error('Server error')))
+
+      expect(screen.getByText(/DAR-778/)).toBeInTheDocument()
+      expect(Notifications.showError).not.toHaveBeenCalled()
+      expect(Navigation.console).not.toHaveBeenCalled()
+    })
   })
 
   it('renders Chair Vote tab (not Vote) for Admins', async () => {

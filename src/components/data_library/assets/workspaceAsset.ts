@@ -1,5 +1,5 @@
 import { GridColDef } from '@mui/x-data-grid'
-import { ElasticsearchQuery, ElasticsearchResponse, WorkspaceStudyAggregationResponse, QueryClause } from 'src/types/elastic'
+import { ElasticsearchQuery, ElasticsearchResponse, WorkspaceStudyAggregationResponse, QueryClause, PartialWorkspaceAsset } from 'src/types/elastic'
 import { FilterState, WorkspaceAsset, PaginationState, SortState } from 'src/types/library'
 import { makeWorkspaceColumns } from 'src/components/data_library/columns/workspaceColumns'
 import { matchesAssetDataUseFilters, toAssetDataUseFields } from 'src/libs/assetDataUse'
@@ -44,6 +44,22 @@ const matchesWorkspaceFilters = (workspace: WorkspaceAsset, filters?: FilterStat
     dataUseModifiers: filters.workspaceDataUseModifiers,
   })
 }
+
+/** One row of the tab, from an entry of the study's list (Elasticsearch) or a typed search row. */
+export const toWorkspaceRow = (workspace: PartialWorkspaceAsset & { workspaceId: number }, studyId: number, studyName: string): WorkspaceAsset => ({
+  workspaceId: workspace.workspaceId,
+  studyId,
+  studyName,
+  duosIdentifier: workspace.duosIdentifier || '',
+  name: workspace.name || '',
+  platform: (workspace.platform || '').trim(),
+  url: workspace.url || '',
+  description: workspace.description || '',
+  tools: toStringArray(workspace.tools),
+  cloud: toStringArray(workspace.cloud),
+  tags: toStringArray(workspace.tags),
+  ...toAssetDataUseFields(workspace),
+})
 
 export const workspaceAsset: AssetDefinition = {
   label: { singular: 'Workspace', plural: 'Workspaces' },
@@ -92,20 +108,7 @@ export const workspaceAsset: AssetDefinition = {
     for (const bucket of buckets) {
       const studyData = bucket.study_details?.hits?.hits?.[0]?._source?.study || {}
       for (const workspace of withRowIds(studyData.assets?.workspaces, 'workspaceId')) {
-        const row: WorkspaceAsset = {
-          workspaceId: workspace.workspaceId,
-          studyId: bucket.key,
-          studyName: studyData.studyName || '',
-          duosIdentifier: workspace.duosIdentifier || '',
-          name: workspace.name || '',
-          platform: (workspace.platform || '').trim(),
-          url: workspace.url || '',
-          description: workspace.description || '',
-          tools: toStringArray(workspace.tools),
-          cloud: toStringArray(workspace.cloud),
-          tags: toStringArray(workspace.tags),
-          ...toAssetDataUseFields(workspace),
-        }
+        const row = toWorkspaceRow(workspace, bucket.key, studyData.studyName || '')
 
         if (matchesWorkspaceFilters(row, filters)) {
           workspaces.push(row)

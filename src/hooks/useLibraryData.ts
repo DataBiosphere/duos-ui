@@ -16,6 +16,7 @@ import {
   typedSearchRetryDelay,
 } from 'src/components/data_library/typedDatasets'
 import { buildTypedStudiesRequest, fetchTypedStudiesPage } from 'src/components/data_library/typedStudies'
+import { buildTypedAssetsRequest, fetchTypedAssetsPage } from 'src/components/data_library/typedAssets'
 
 export const LIBRARY_DATA_QUERY_KEY = 'library-data'
 
@@ -116,9 +117,9 @@ export const useLibraryData = (
   }
 
   return useQuery({
-    // Study-asset tabs render from the shared tab-counts query response, so their
-    // caller disables this query (`enabled: false`) to avoid a redundant
-    // full-corpus request. Studies and Datasets keep their own data query.
+    // With Elasticsearch, study-asset tabs render from the shared tab-counts query response, so
+    // their caller disables this query (`enabled: false`) to avoid a redundant full-corpus
+    // request. With the typed search, every tab has its own data query.
     enabled: options?.enabled ?? true,
     queryKey: [
       LIBRARY_DATA_QUERY_KEY,
@@ -130,13 +131,17 @@ export const useLibraryData = (
       sort,
     ],
     queryFn: async () => {
-      if ((assetType === AssetType.DATASETS || assetType === AssetType.STUDIES) && await isTypedSearchEnabled()) {
+      if (await isTypedSearchEnabled()) {
         if (hasCrossedNumberRange(filters)) {
           return emptyResult
         }
-        return assetType === AssetType.DATASETS
-          ? fetchTypedDatasetsPage(buildTypedDatasetsRequest(libraryConfig, filters, queryTerm, pagination, sort))
-          : fetchTypedStudiesPage(buildTypedStudiesRequest(libraryConfig, filters, queryTerm, pagination, sort))
+        if (assetType === AssetType.DATASETS) {
+          return fetchTypedDatasetsPage(buildTypedDatasetsRequest(libraryConfig, filters, queryTerm, pagination, sort))
+        }
+        if (assetType === AssetType.STUDIES) {
+          return fetchTypedStudiesPage(buildTypedStudiesRequest(libraryConfig, filters, queryTerm, pagination, sort))
+        }
+        return fetchTypedAssetsPage(assetType, buildTypedAssetsRequest(libraryConfig, assetType, filters, queryTerm, pagination, sort))
       }
 
       const query = buildElasticsearchQuery(

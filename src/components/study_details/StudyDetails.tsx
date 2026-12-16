@@ -72,6 +72,7 @@ const EMPTY_PAGE = {
   total: 0,
   study: undefined,
   participantCount: undefined,
+  notFound: false,
 }
 
 type StudySortModel = Array<{ field: string, sort: SortOrder | null }>
@@ -203,6 +204,7 @@ const StudyDetailsContent = ({ studyId }: StudyDetailsContentProps) => {
             Back to library
           </Typography>
           <StudyPageSection id="overview" heading="Overview" style={{ paddingTop: 20 }}>
+            {data.notFound && <Alert severity="warning" sx={{ mb: 2 }}>Study not found.</Alert>}
             <Typography variant="body2" color="text.secondary">
               <Link to={`/DUOS-S${study?.studyId ?? studyId}`}>
                 DUOS-S{study?.studyId ?? studyId}
