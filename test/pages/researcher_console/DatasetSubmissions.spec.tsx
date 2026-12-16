@@ -305,7 +305,7 @@ describe('DatasetSubmissions', () => {
     })
   })
 
-  it('invalidates both the data grid and the tab-count queries after a successful delete', async () => {
+  it('invalidates the data grid, tab-count and typed option queries after a successful delete', async () => {
     vi.mocked(DataSet.deleteDataset).mockResolvedValue({ status: 200 })
     vi.spyOn(Notifications, 'showSuccess').mockImplementation(() => undefined)
     const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
@@ -316,12 +316,11 @@ describe('DatasetSubmissions', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /Confirm/i }))
 
-    // libraryConfig.key is `submissions-${userId}`; both the grid rows and the
-    // tab-count badges are backed by separate queries and must both refetch so
-    // the Datasets badge does not keep showing the stale pre-delete count.
+    // libraryConfig.key is `submissions-${userId}`.
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['library-data', 'submissions-42'] })
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['library-tab-counts', 'submissions-42'] })
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['library-typed-asset-options', 'submissions-42'] })
     })
   })
 

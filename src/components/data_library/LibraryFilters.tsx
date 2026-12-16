@@ -17,6 +17,7 @@ import {
   FormGroup,
   FormControlLabel,
   Skeleton,
+  Alert,
 } from '@mui/material'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
@@ -212,6 +213,7 @@ export const LibraryFilters: React.FC<LibraryFiltersProps> = React.memo(({
   onClear,
   sections,
   loading = false,
+  optionsError = false,
   isOpen = true,
   onToggle,
   externalFilters = [],
@@ -598,6 +600,7 @@ export const LibraryFilters: React.FC<LibraryFiltersProps> = React.memo(({
           )
         : (
             <>
+              {optionsError && <Alert severity="warning" sx={{ mb: 1 }}>Unable to load the filter options.</Alert>}
               {sections.map((section) => {
                 if (section.key === 'participantCount') {
                   return renderParticipantSection(section)

@@ -59,10 +59,13 @@ export const LibraryPageShell: React.FC<LibraryPageShellProps> = ({
     isFetching,
     error,
     isMetadataLoading,
+    isOptionsLoading,
+    isOptionsError,
     tabCounts,
     filterSections,
     externalFilters,
     sortModel,
+    sortingMode,
     handleTabChange,
     handleFiltersChange,
     handleClearFilters,
@@ -122,7 +125,8 @@ export const LibraryPageShell: React.FC<LibraryPageShellProps> = ({
             sections={filterSections}
             externalFilters={externalFilters}
             onRemoveExternalFilter={handleRemoveExternalFilter}
-            loading={isMetadataLoading}
+            loading={isMetadataLoading || isOptionsLoading}
+            optionsError={isOptionsError}
             isOpen={!urlState.hideFilters}
             onToggle={handleToggleFilters}
           />
@@ -149,6 +153,7 @@ export const LibraryPageShell: React.FC<LibraryPageShellProps> = ({
                 },
                 sortModel,
                 onSortChange: handleSortChange,
+                sortingMode,
                 selectedDatasetIds,
                 onSelectionChange,
                 exportableDatasets,
