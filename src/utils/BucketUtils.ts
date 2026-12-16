@@ -39,19 +39,29 @@ const rateLimitWaitSeconds = (error: unknown): number => {
 }
 
 /**
- * The typed dataset lookup did not give every requested dataset. `missing` means that the server
- * answered without one or more of them, so a retry gives the same result. Otherwise the request
- * itself failed (for example a 429 or 5xx), and a retry can succeed.
+ * A failure with no status (such as a network failure), a 429, or a 5xx can go away. Any other
+ * answer stays the same, and so does a body that is not valid JSON (a `SyntaxError`).
  */
+const isTemporaryFailure = (error: unknown): boolean => {
+  if (error instanceof SyntaxError) return false
+  const status = extractStatus(error)
+  return status === undefined || status === 429 || status >= 500
+}
+
+/** The typed dataset lookup did not give every requested dataset. */
 export class TypedDatasetLookupError extends Error {
+  /** The server answered without one or more of the datasets. */
   readonly missing: boolean
+  /** The same request can succeed later. */
+  readonly retryable: boolean
   /** Seconds to wait before a retry: more than 0 only after a 429. */
   readonly retryWaitSeconds: number
 
-  constructor(message: string, { missing, cause }: { missing: boolean, cause?: unknown }) {
+  constructor(message: string, { missing = false, retryable = false, cause }: { missing?: boolean, retryable?: boolean, cause?: unknown } = {}) {
     super(message, { cause })
     this.name = 'TypedDatasetLookupError'
     this.missing = missing
+    this.retryable = retryable
     this.retryWaitSeconds = rateLimitWaitSeconds(cause)
   }
 }
@@ -330,6 +340,8 @@ const getTypedDatasetTerms = async (datasets: Dataset[]): Promise<DatasetBucketT
       scope: { datasetIds: batch },
       projection: 'dataUse',
       page: { offset: 0, limit: batch.length },
+    }).catch((error: unknown) => {
+      throw new TypedDatasetLookupError(extractError(error), { retryable: isTemporaryFailure(error), cause: error })
     })
     if (!result.found) throw new TypedDatasetLookupError('One or more datasets could not be found', { missing: true })
     if (result.response.view !== 'datasets') throw new Error('Dataset lookup returned an unexpected view')
@@ -354,7 +366,7 @@ const getDatasetTerms = async (datasets: Dataset[], typedSearch: boolean): Promi
     }
     catch (error) {
       if (error instanceof TypedDatasetLookupError) throw error
-      throw new TypedDatasetLookupError(extractError(error), { missing: false, cause: error })
+      throw new TypedDatasetLookupError(extractError(error), { cause: error })
     }
   }
 
