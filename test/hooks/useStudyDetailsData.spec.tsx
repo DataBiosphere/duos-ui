@@ -186,11 +186,46 @@ describe('the study page with the typed search flag on', () => {
 
     const { result } = renderHook(() => useStudyDatasets('7', { page: 0, pageSize: 25 }), { wrapper })
 
+    await waitFor(() => expect(result.current.data?.participantCount).toBe(9800))
+    expect(result.current.data?.total).toBe(12)
+    expect(result.current.data?.study?.studyName).toBe('Kidney Study')
+    expect(vi.mocked(DataSet.searchTyped).mock.calls.map(([request]) => request.scope)).toEqual([{ studyId: 7 }, { studyId: 7 }])
+    expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
+  })
+
+  it('shows the grid rows while the header is still loading', async () => {
+    const grid = loadFixture('datasets/1.9-study-page-grid.json')
+    vi.mocked(DataSet.searchTyped).mockImplementation((request, options) =>
+      request.view === 'studies' ? new Promise(() => {}) : mockSearchTyped(grid)(request, options))
+
+    const { result } = renderHook(() => useStudyDatasets('7', { page: 0, pageSize: 25 }), { wrapper })
+
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.total).toBe(12)
-    expect(result.current.data?.participantCount).toBe(9800)
-    expect(result.current.data?.study?.studyName).toBe('Kidney Study')
-    expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
+    expect(result.current.data?.study).toEqual({ studyId: 7, studyName: 'Heart Study' })
+  })
+
+  it('returns a not-found page without the cached header once the user can no longer see the study', async () => {
+    const grid = loadFixture('datasets/1.9-study-page-grid.json')
+    const header = loadFixture('studies/6.3-study-page-header.json')
+    let hidden = false
+    vi.mocked(DataSet.searchTyped).mockImplementation((request, options) => {
+      if (hidden && request.view === 'datasets') {
+        return Promise.resolve({ found: false, message: 'Not found: studyId' })
+      }
+      return mockSearchTyped(request.view === 'studies' ? header : grid)(request, options)
+    })
+
+    const { result, rerender } = renderHook(
+      ({ page }) => useStudyDatasets('7', { page, pageSize: 25 }),
+      { wrapper, initialProps: { page: 0 } },
+    )
+    await waitFor(() => expect(result.current.data?.participantCount).toBe(9800))
+    hidden = true
+    rerender({ page: 1 })
+
+    await waitFor(() => expect(result.current.data?.notFound).toBe(true))
+    expect(result.current.data).toEqual({ items: [], total: 0, notFound: true })
   })
 
   it('asks for the header once per study, not on each page of the grid', async () => {

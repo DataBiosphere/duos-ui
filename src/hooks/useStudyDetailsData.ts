@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { keepPreviousData, QueryClient, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   chairOrMemberDacIds,
@@ -25,6 +25,7 @@ import { chain, intersection } from 'src/utils/NodashUtil'
 import { AggregationResult, ElasticsearchQuery } from 'src/types/elastic'
 import { ExportableDatasets, PaginationState, SortState, StudyCardData } from 'src/types/library'
 import { DatasetTerm, StudyTerm, StudyRecommendation } from 'src/types/model'
+import { TypedSearchRowsResponse } from 'src/types/typedSearch'
 import { EnumerateSnapshotModel, SnapshotSummaryModel } from 'src/types/tdrModel'
 
 const STUDY_ASSETS_QUERY_KEY = 'study-assets'
@@ -182,6 +183,7 @@ interface StudyDetailsPage {
   total: number
   study?: Partial<StudyTerm> & Pick<StudyTerm, 'studyId'>
   participantCount?: number
+  notFound?: boolean
 }
 
 interface StudyDetailsAggregation {
@@ -230,28 +232,33 @@ export const buildStudyDatasetsQuery = (
 
 export const STUDY_HEADER_QUERY_KEY = 'study-details-header'
 
+/** The typed header of the study, read once per study rather than with each grid page; null with the flag off. */
+const useTypedStudyHeader = (studyId: string) => useQuery({
+  queryKey: [STUDY_HEADER_QUERY_KEY, studyId],
+  enabled: studyId.length > 0,
+  queryFn: async ({ signal }) => (await isTypedSearchEnabled()) ? fetchTypedStudyHeader(studyId, signal) : null,
+  staleTime: STUDY_STALE_TIME,
+  retryDelay: typedSearchRetryDelay,
+})
+
+/** A typed grid page, joined with the header outside the query so neither waits for or caches the other. */
+interface TypedStudyGrid {
+  typedGrid: TypedSearchRowsResponse<DatasetTerm> | null
+}
+
 export const useStudyDatasets = (
   studyId: string,
   pagination: PaginationState,
   sort?: SortState,
 ) => {
-  const queryClient = useQueryClient()
-  return useQuery({
+  const header = useTypedStudyHeader(studyId)
+  const grid = useQuery({
     queryKey: [STUDY_DATASETS_QUERY_KEY, studyId, pagination, sort],
     enabled: studyId.length > 0,
-    queryFn: async ({ signal }): Promise<StudyDetailsPage> => {
+    // Read the signal only when typed: TanStack Query cancels a query that reads it, and Elasticsearch takes none.
+    queryFn: async (context): Promise<StudyDetailsPage | TypedStudyGrid> => {
       if (await isTypedSearchEnabled()) {
-        const [grid, header] = await Promise.all([
-          fetchTypedStudyGrid(studyId, pagination, sort, signal),
-          // Cached by study, so paging and sorting do not ask again; a failure leaves the grid to name the study.
-          queryClient.fetchQuery({
-            queryKey: [STUDY_HEADER_QUERY_KEY, studyId],
-            queryFn: ({ signal: headerSignal }) => fetchTypedStudyHeader(studyId, headerSignal),
-            staleTime: STUDY_STALE_TIME,
-            retryDelay: typedSearchRetryDelay,
-          }).catch(() => null),
-        ])
-        return toTypedStudyDetailsPage(grid, header)
+        return { typedGrid: await fetchTypedStudyGrid(studyId, pagination, sort, context.signal) }
       }
       const response = await DataSet.searchDatasetIndexV2(
         buildStudyDatasetsQuery(studyId, pagination, sort),
@@ -274,6 +281,14 @@ export const useStudyDatasets = (
     staleTime: STUDY_STALE_TIME,
     retryDelay: typedSearchRetryDelay,
   })
+  // A header that is loading or failed leaves the grid rows to name the study.
+  const data = useMemo((): StudyDetailsPage | undefined => {
+    if (grid.data === undefined || !('typedGrid' in grid.data)) {
+      return grid.data
+    }
+    return toTypedStudyDetailsPage(grid.data.typedGrid, header.data ?? null)
+  }, [grid.data, header.data])
+  return { ...grid, data }
 }
 
 export const STUDY_SELECTABLE_IDS_QUERY_KEY = 'study-details-selectable-ids'
@@ -300,7 +315,8 @@ const fetchStudySelectionRows = (queryClient: QueryClient, studyId: string, tota
     return rows
   },
   staleTime: STUDY_STALE_TIME,
-  retryDelay: typedSearchRetryDelay,
+  // The callers retry; a mismatch above would fail the same way again.
+  retry: false,
 })
 
 export const useStudySelectableDatasetIds = (studyId: string, total: number, enabled: boolean) => {
