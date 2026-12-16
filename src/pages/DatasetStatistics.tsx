@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { DarTrends } from 'src/components/dar_analytics/DarTrends'
 import { requestActivityAccess } from 'src/components/dar_analytics/requestActivityAccess'
 import { Storage } from 'src/libs/storage'
+import { Config } from 'src/libs/config'
 import { DarMetricsTarget } from 'src/types/darMetrics'
 import { DatasetMetrics } from 'src/libs/ajax/DatasetMetrics'
 import { DataSet } from 'src/libs/ajax/DataSet'
@@ -37,6 +38,31 @@ enum AccessManagement {
   EXTERNAL = 'external',
 }
 
+type DatasetDetail = Pick<DatasetTerm, 'datasetId' | 'datasetIdentifier' | 'datasetName'>
+  & Partial<Pick<DatasetTerm, 'accessManagement' | 'dataUse' | 'dataLocation' | 'url' | 'requestLocation'
+  | 'participantCount' | 'dacId' | 'instantApprovalEligible'>>
+  & { study?: Partial<Pick<DatasetTerm['study'], 'studyName' | 'phenotype' | 'piName' | 'dataCustodianEmail' | 'description'>> }
+
+const loadTypedDatasetDetail = async (identifier: string): Promise<DatasetDetail | undefined> => {
+  if (!identifier) return undefined
+
+  const numericLink = /^DUOS-D(\d+)$/i.exec(identifier)
+  const id = numericLink ? Number(numericLink[1]) : undefined
+  if (id !== undefined && (!Number.isSafeInteger(id) || id < 1 || id > 2147483647)) return undefined
+
+  const result = await DataSet.searchTyped<DatasetDetail>({
+    view: 'datasets',
+    scope: id === undefined ? { datasetIdentifiers: [identifier] } : { datasetIds: [id] },
+    projection: 'detail',
+    page: { offset: 0, limit: 1 },
+  })
+  if (!result.found) return undefined
+  if (result.response.view !== 'datasets') throw new Error('Dataset lookup returned an unexpected view')
+  return result.response.total === 1 && result.response.results.length === 1
+    ? result.response.results[0]
+    : undefined
+}
+
 const LabeledField = ({ label, children }: { label: string, children: React.ReactNode }) => {
   return (
     <div style={{ paddingTop: 20 }}>
@@ -55,10 +81,11 @@ export default function DatasetStatistics() {
   const params = useParams<{ datasetIdentifier: string }>()
   const navigate = useNavigate()
   const datasetIdentifier = params.datasetIdentifier || ''
-  const [datasetTerm, setDatasetTerm] = useState<DatasetTerm>()
+  const [datasetTerm, setDatasetTerm] = useState<DatasetDetail>()
   const [dars, setDars] = useState<Array<DatasetStatisticsDar>>()
   // Set when the request history is withheld rather than absent, so the section can say which.
   const [darsRestricted, setDarsRestricted] = useState(false)
+  const [missingIdentifier, setMissingIdentifier] = useState<string>()
   const [isLoading, setIsLoading] = useState(true)
   const [exportableSnapshots, setExportableSnapshots] = useState<SnapshotSummaryModel[]>([])
 
@@ -153,42 +180,46 @@ export default function DatasetStatistics() {
       setDatasetTerm(undefined)
       setDars(undefined)
       setDarsRestricted(false)
+      setMissingIdentifier(undefined)
       setIsLoading(true)
       try {
-        const datasetTerms: DatasetTerm[] = await DataSet.searchDatasetIndex({
-          query: {
-            bool: {
-              must: [
-                {
-                  match: {
-                    _index: 'dataset',
-                  },
-                },
-                {
-                  match_phrase: getMatchPhrase(datasetIdentifier),
-                },
-              ],
-            },
-          },
-        } as ElasticsearchQuery)
-
+        const useTypedSearch = await Config.isTypedSearchEnabled()
         if (cancelled) return
-        if (datasetTerms.length === 1) {
-          setDatasetTerm(datasetTerms[0])
-          await loadDarsFor(datasetTerms[0].datasetId, () => cancelled)
-          if (cancelled) return
-          setIsLoading(false)
+
+        let dataset: DatasetDetail | undefined
+        if (useTypedSearch) {
+          dataset = await loadTypedDatasetDetail(datasetIdentifier)
         }
         else {
-          showError(`Unable to retrieve dataset statistics from server: dataset ${datasetIdentifier} not found.`)
-          setIsLoading(false)
+          const datasetTerms = await DataSet.searchDatasetIndex({
+            query: {
+              bool: {
+                must: [
+                  { match: { _index: 'dataset' } },
+                  { match_phrase: getMatchPhrase(datasetIdentifier) },
+                ],
+              },
+            },
+          } as ElasticsearchQuery)
+          dataset = datasetTerms.length === 1 ? datasetTerms[0] : undefined
+        }
+
+        if (cancelled) return
+        if (!dataset) {
+          if (useTypedSearch) setMissingIdentifier(datasetIdentifier)
+          else showError(`Unable to retrieve dataset statistics from server: dataset ${datasetIdentifier} not found.`)
           return
         }
+
+        setDatasetTerm(dataset)
+        await loadDarsFor(dataset.datasetId, () => cancelled)
       }
       catch (error) {
         if (cancelled) return
         showError('Unable to retrieve dataset statistics from server: ' + extractError(error))
-        setIsLoading(false)
+      }
+      finally {
+        if (!cancelled) setIsLoading(false)
       }
     }
     init()
@@ -279,6 +310,14 @@ export default function DatasetStatistics() {
       default:
         return <span>N/A</span>
     }
+  }
+
+  if (missingIdentifier === datasetIdentifier) {
+    return (
+      <main style={Styles.PAGE}>
+        <p><output>Dataset {datasetIdentifier} not found.</output></p>
+      </main>
+    )
   }
 
   if (!isLoading && datasetTerm) {
