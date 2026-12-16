@@ -24,6 +24,7 @@ vi.mock('src/libs/config', async importOriginal => ({
     getTerraUrl: vi.fn().mockResolvedValue('http://terra.localhost'),
   },
   getApiUrl: vi.fn().mockResolvedValue('http://localhost'),
+  isTypedSearchEnabled: vi.fn().mockResolvedValue(false),
 }))
 
 vi.mock('src/libs/ajax/TerraDataRepo', () => ({
@@ -35,6 +36,7 @@ vi.mock('src/libs/ajax/TerraDataRepo', () => ({
 vi.mock('src/libs/ajax/DataSet', () => ({
   DataSet: {
     searchDatasetIndexV2: vi.fn(),
+    searchTyped: vi.fn(),
   },
 }))
 
@@ -111,6 +113,7 @@ vi.mock('src/utils/accessUtils', () => ({
 }))
 
 import { DataSet } from 'src/libs/ajax/DataSet'
+import { isTypedSearchEnabled } from 'src/libs/config'
 import { Study } from 'src/libs/ajax/Study'
 import { DatasetMetrics } from 'src/libs/ajax/DatasetMetrics'
 import { DarMetrics } from 'src/libs/ajax/DarMetrics'
@@ -302,6 +305,7 @@ beforeEach(() => {
     },
   })
   vi.mocked(DataSet.searchDatasetIndexV2).mockResolvedValue(makeSearchResponse() as never)
+  vi.mocked(isTypedSearchEnabled).mockResolvedValue(false)
   // Nothing resets mocks between tests here, so a history one test refuses would stay refused for
   // the next.
   vi.mocked(DatasetMetrics.getStudyStats).mockReset().mockResolvedValue([])
@@ -585,6 +589,15 @@ describe('Study details test', () => {
     mountComponent()
     await screen.findByText(datasets[0].datasetName)
     expect(document.getElementById('link_datalibrary')).toHaveAttribute('href', '/datalibrary')
+  })
+
+  it('says that the study is not found when the typed search finds no study the user can see', async () => {
+    vi.mocked(isTypedSearchEnabled).mockResolvedValue(true)
+    vi.mocked(DataSet.searchTyped).mockResolvedValue({ found: false, message: 'Not found: studyId' })
+    mountComponent()
+
+    expect(await screen.findByText('Study not found.')).toBeInTheDocument()
+    expect(DataSet.searchDatasetIndexV2).not.toHaveBeenCalled()
   })
 
   it('shows the grid empty state and an error instead of remaining in loading state when loading fails', async () => {
