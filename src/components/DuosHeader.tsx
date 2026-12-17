@@ -15,6 +15,7 @@ import { withStyles } from 'tss-react/mui'
 import { SupportRequestModal } from './modals/SupportRequestModal'
 import './DuosHeader.css'
 import { Notification } from './Notification'
+import { useAfterPointerRelease } from 'src/hooks/useAfterPointerRelease'
 import { useLocation, useNavigate } from 'react-router'
 import { DuosUser } from 'src/types/model'
 import { useNavigationState } from 'src/contexts/NavigationStateContext'
@@ -200,19 +201,21 @@ const DuosHeader: React.FC<DuosHeaderProps> = (props) => {
   const { activeTab, setActiveTab } = useNavigationState()
   const queryClient = useQueryClient()
 
+  const afterPointerRelease = useAfterPointerRelease()
+
+  // Banners render above the navigation and push it down.
   useEffect(() => {
     const fetchNotificationData = async (): Promise<void> => {
       const notificationData = await NotificationService.getActiveBanners()
-      const visibleNotificationData = Array.isArray(notificationData)
-        ? notificationData.filter(isBannerVisible)
-        : []
-      setState(prev => ({
+      const activeBanners = Array.isArray(notificationData) ? notificationData : []
+      // Filtered when applied, so a banner dismissed while the update was held stays dismissed.
+      afterPointerRelease(() => setState(prev => ({
         ...prev,
-        notificationData: visibleNotificationData,
-      }))
+        notificationData: activeBanners.filter(isBannerVisible),
+      })))
     }
     void fetchNotificationData()
-  }, [])
+  }, [afterPointerRelease])
 
   // The same banner can be dismissed from a page below, so the header follows suit.
   useEffect(() => onBannerDismissed((bannerId) => {
@@ -223,10 +226,10 @@ const DuosHeader: React.FC<DuosHeaderProps> = (props) => {
   }), [])
 
   const toggleHover = (): void => {
-    setState({
-      ...state,
-      hover: !state.hover,
-    })
+    setState(prev => ({
+      ...prev,
+      hover: !prev.hover,
+    }))
   }
 
   const signOut = (): void => {
@@ -241,18 +244,18 @@ const DuosHeader: React.FC<DuosHeaderProps> = (props) => {
   }
 
   const supportRequestModal = (): void => {
-    setState({
-      ...state,
+    setState(prev => ({
+      ...prev,
       showSupportRequestModal: true,
       openDrawer: false,
-    })
+    }))
   }
 
   const closeSupportRequestModal = (): void => {
-    setState({
-      ...state,
+    setState(prev => ({
+      ...prev,
       showSupportRequestModal: false,
-    })
+    }))
   }
 
   const dismissNotification = (bannerId: string): void => {
@@ -277,10 +280,10 @@ const DuosHeader: React.FC<DuosHeaderProps> = (props) => {
   }
 
   const toggleDrawer = (boolVal: boolean): void => {
-    setState({
-      ...state,
+    setState(prev => ({
+      ...prev,
       openDrawer: boolVal,
-    })
+    }))
   }
 
   const goToLink = (link: string): void => {
