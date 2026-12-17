@@ -46,6 +46,7 @@ import {
 import { ValidationError } from 'src/pages/dar_application/FormValidationState'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import { inlineIconSx } from 'src/libs/inlineIcon'
+import { useAfterPointerRelease } from 'src/hooks/useAfterPointerRelease'
 
 // Constants
 const RESEARCHER_INFO_TAB_ID = 'researcher-info'
@@ -297,6 +298,7 @@ const DataAccessRequestApplication = (props: Readonly<DataAccessRequestApplicati
 
   const [tab, setTab] = useState<string | undefined>(undefined)
   const [notificationData, setNotificationData] = useState<Banner | null | undefined>(undefined)
+  const afterPointerRelease = useAfterPointerRelease()
   const clearBanner = useCallback(() => setNotificationData(null), [])
 
   const [researcher, setResearcher] = useState<DuosUser | Record<string, never>>({})
@@ -524,13 +526,13 @@ const DataAccessRequestApplication = (props: Readonly<DataAccessRequestApplicati
     init()
     NotificationService.getBannerObjectById('eRACommonsOutage').then((notificationData) => {
       if (!isMountedRef.current) return
-      setNotificationData(visibleBanner(notificationData))
+      afterPointerRelease(() => setNotificationData(visibleBanner(notificationData)))
     })
     Countries.getCountries().then((isoCountriesData: string[]) => {
       if (!isMountedRef.current) return
       setCountriesOfOperation(isoCountriesData)
     })
-  }, [init])
+  }, [init, afterPointerRelease])
 
   // Can't do uploads in parallel since endpoints are post and they both alter attributes in JSON column
   // If done in parallel, updated attribute of one document will be overwritten by the outdated value on the other

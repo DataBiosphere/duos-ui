@@ -92,6 +92,7 @@ import { Collections } from 'src/libs/ajax/Collections'
 import { DataSet } from 'src/libs/ajax/DataSet'
 import { Countries } from 'src/libs/ajax/Countries'
 import { dismissBanner, NotificationService, onBannerDismissed, visibleBanner } from 'src/libs/notificationService'
+import type { Banner } from 'src/libs/notificationService'
 import { Metrics } from 'src/libs/ajax/Metrics'
 import { Notifications } from 'src/libs/utils'
 
@@ -848,6 +849,29 @@ describe('DataAccessRequestApplication - outage banner', () => {
 
     expect(dismissBanner).toHaveBeenCalledWith('eRACommonsOutage')
     expect(screen.queryByText('eRA Commons is down')).not.toBeInTheDocument()
+  })
+
+  it('holds a banner that arrives during a press until the click ends', async () => {
+    vi.mocked(visibleBanner).mockImplementation(banner => banner ?? null)
+    let resolveBanner: (banner: Banner) => void = () => {}
+    vi.mocked(NotificationService.getBannerObjectById).mockReturnValue(new Promise((resolve) => {
+      resolveBanner = resolve
+    }))
+    await renderDraft()
+
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerId: 1, button: 0 }))
+    })
+    await act(async () => {
+      resolveBanner({ id: 'eRACommonsOutage', active: true, message: 'eRA Commons is down', level: 'warning' })
+    })
+    expect(screen.queryByText('eRA Commons is down')).not.toBeInTheDocument()
+
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1, button: 0 }))
+      window.dispatchEvent(new Event('click'))
+    })
+    expect(await screen.findByText('eRA Commons is down')).toBeInTheDocument()
   })
 
   it('does not show an already-dismissed eRACommonsOutage banner', async () => {
