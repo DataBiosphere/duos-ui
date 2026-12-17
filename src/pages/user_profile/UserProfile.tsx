@@ -12,6 +12,7 @@ import AcceptedAcknowledgements from './AcceptedAcknowledgements'
 import ExternalProfile from './ExternalProfile'
 import ProfileSaveButton from './ProfileSaveButton'
 import { usePageTitle } from 'src/hooks/usePageTitle'
+import { useAfterPointerRelease } from 'src/hooks/useAfterPointerRelease'
 import { Theme } from 'src/libs/theme'
 import { DuosUser } from 'src/types/model'
 import PageHeading from 'src/components/PageHeading'
@@ -45,6 +46,7 @@ export default function UserProfile() {
   const [savingEmailPreference, setSavingEmailPreference] = useState<boolean>(false)
 
   const [notificationData, setNotificationData] = useState<Banner | null | undefined>(null)
+  const afterPointerRelease = useAfterPointerRelease()
 
   const clearBanner = useCallback(() => setNotificationData(null), [])
 
@@ -105,7 +107,8 @@ export default function UserProfile() {
         setUser(user)
         setName(user.displayName)
         setEmailPreference(Boolean(user.emailPreference))
-        setNotificationData(visibleBanner(await NotificationService.getBannerObjectById('eRACommonsOutage')))
+        const banner = await NotificationService.getBannerObjectById('eRACommonsOutage')
+        afterPointerRelease(() => setNotificationData(visibleBanner(banner)))
       }
       catch {
         Notifications.showError({ text: 'Error: Unable to retrieve user data from server' })
@@ -113,7 +116,7 @@ export default function UserProfile() {
     }
 
     init()
-  }, [])
+  }, [afterPointerRelease])
 
   return (
     <main className="user-profile-page">

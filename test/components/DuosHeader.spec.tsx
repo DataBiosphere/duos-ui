@@ -32,7 +32,9 @@ vi.mock('src/libs/notificationService', () => ({
 }))
 
 vi.mock('src/components/modals/SupportRequestModal', () => ({
-  SupportRequestModal: () => null,
+  SupportRequestModal: ({ showModal, onCloseRequest }: { showModal: boolean, onCloseRequest: () => void }) => (
+    showModal ? <button onClick={onCloseRequest}>Close support request</button> : null
+  ),
 }))
 
 vi.mock('src/libs/auth/auth', () => ({
@@ -43,7 +45,7 @@ vi.mock('src/libs/auth/auth', () => ({
 }))
 
 vi.mock('src/components/NavigationTabsComponent', () => ({
-  NavigationTabsComponent: ({ makeNotifications, tabs, initialTab, isLogged, DuosLogo, orientation, contactUsButton, signOut }: {
+  NavigationTabsComponent: ({ makeNotifications, tabs, initialTab, isLogged, DuosLogo, orientation, contactUsButton, supportrequestModal, signOut }: {
     makeNotifications: () => React.ReactNode
     tabs: Array<{ label: string, children?: Array<{ label: string }> }>
     initialTab: number
@@ -51,6 +53,7 @@ vi.mock('src/components/NavigationTabsComponent', () => ({
     DuosLogo: string
     orientation: string
     contactUsButton: React.ReactNode
+    supportrequestModal: React.ReactNode
     signOut: () => void
   }) => (
     <div>
@@ -73,6 +76,7 @@ vi.mock('src/components/NavigationTabsComponent', () => ({
         </div>
       ))}
       {!isLogged && contactUsButton}
+      {orientation === 'horizontal' && supportrequestModal}
     </div>
   ),
 }))
@@ -423,6 +427,15 @@ describe('DuosHeader', () => {
       fireEvent.mouseLeave(button)
       expect(button).toHaveStyle({ color: '#ffffff' })
     })
+
+    it('opens the support request modal and closes it again', async () => {
+      await mountHeader('/home')
+      expect(screen.queryByRole('button', { name: 'Close support request' })).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: /Contact Us/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close support request' }))
+      expect(screen.queryByRole('button', { name: 'Close support request' })).not.toBeInTheDocument()
+    })
   })
 
   describe('Tab Highlighting', () => {
@@ -532,6 +545,85 @@ describe('DuosHeader', () => {
       await mountHeader('/home')
 
       expect(screen.getByRole('alert')).toHaveTextContent('Still active')
+    })
+
+    it('holds a banner that arrives during a press until the pointer is released', async () => {
+      let resolveBanners: (banners: Banner[]) => void = () => {}
+      vi.mocked(NotificationService.getActiveBanners).mockReturnValue(new Promise((resolve) => {
+        resolveBanners = resolve
+      }))
+      vi.mocked(isBannerVisible).mockReturnValue(true)
+      await mountHeader('/home')
+
+      act(() => {
+        window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerId: 1, button: 0 }))
+      })
+      await act(async () => {
+        resolveBanners([{ id: 'banner-mid-click', active: true, message: 'Arrived mid-click', level: 'info' }])
+      })
+      expect(screen.queryByText('Arrived mid-click')).not.toBeInTheDocument()
+
+      act(() => {
+        window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1, button: 0 }))
+        window.dispatchEvent(new Event('click'))
+      })
+      expect(await screen.findByRole('alert')).toHaveTextContent('Arrived mid-click')
+    })
+
+    it('does not show a held banner that was dismissed before the release', async () => {
+      let resolveBanners: (banners: Banner[]) => void = () => {}
+      vi.mocked(NotificationService.getActiveBanners).mockReturnValue(new Promise((resolve) => {
+        resolveBanners = resolve
+      }))
+      vi.mocked(isBannerVisible).mockReturnValue(true)
+      await mountHeader('/home')
+
+      act(() => {
+        window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerId: 1, button: 0 }))
+      })
+      await act(async () => {
+        resolveBanners([{ id: 'banner-dismissed-mid-click', active: true, message: 'Dismissed elsewhere', level: 'info' }])
+      })
+      vi.mocked(isBannerVisible).mockReturnValue(false)
+      await act(async () => {
+        window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1, button: 0 }))
+        window.dispatchEvent(new Event('click'))
+        await new Promise(resolve => setTimeout(resolve))
+      })
+
+      expect(screen.queryByText('Dismissed elsewhere')).not.toBeInTheDocument()
+    })
+
+    it('keeps a held banner when a header control updates in the same batch', async () => {
+      let resolveBanners: (banners: Banner[]) => void = () => {}
+      vi.mocked(NotificationService.getActiveBanners).mockReturnValue(new Promise((resolve) => {
+        resolveBanners = resolve
+      }))
+      vi.mocked(isBannerVisible).mockReturnValue(true)
+      await mountHeader('/home')
+      vi.useFakeTimers()
+      try {
+        act(() => {
+          window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerId: 1, button: 0 }))
+        })
+        await act(async () => {
+          resolveBanners([{ id: 'banner-batched', active: true, message: 'Held then hovered', level: 'info' }])
+        })
+        act(() => {
+          window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1, button: 0 }))
+          window.dispatchEvent(new Event('click'))
+        })
+        // The handler below closes over the render from before the banner was applied.
+        act(() => {
+          vi.advanceTimersByTime(0)
+          fireEvent.mouseEnter(screen.getByRole('button', { name: /Contact Us/ }))
+        })
+      }
+      finally {
+        vi.useRealTimers()
+      }
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Held then hovered')
     })
 
     it('dismisses a banner and removes it from view when its close button is clicked', async () => {

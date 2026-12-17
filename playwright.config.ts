@@ -14,7 +14,7 @@ import {
 // rejects the mock's tokens, so they run against the mock Consent upstream.
 // Naming a spec here keeps it out of `chromium`, where real Consent would reject
 // every mock token.
-const MOCK_SPECS = ['auth.spec.ts', 'session.spec.ts', 'mockHarness.spec.ts', 'showcaseHandoff.spec.ts']
+const MOCK_SPECS = ['auth.spec.ts', 'session.spec.ts', 'mockHarness.spec.ts', 'showcaseHandoff.spec.ts', 'bannerClick.spec.ts']
 // Specs that need a server of their own, because they change its rate limits.
 const THROTTLE_SPECS = ['authThrottle.spec.ts']
 // Specs that need a server of their own, because they change its session lifetime.

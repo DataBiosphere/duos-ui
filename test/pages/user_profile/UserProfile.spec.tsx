@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import { BrowserRouter } from 'react-router'
@@ -101,6 +101,7 @@ vi.mock('src/components/forms/forms', () => {
 import { Storage } from 'src/libs/storage'
 import { User } from 'src/libs/ajax/User'
 import { dismissBanner, NotificationService, onBannerDismissed, visibleBanner } from 'src/libs/notificationService'
+import type { Banner } from 'src/libs/notificationService'
 import { bannerDismissalBus } from '../../test-utils'
 import { Notifications } from 'src/libs/utils'
 
@@ -299,6 +300,29 @@ describe('UserProfile', () => {
 
     expect(dismissBanner).toHaveBeenCalledWith('eRACommonsOutage')
     expect(screen.queryByText('eRA Commons is down')).not.toBeInTheDocument()
+  })
+
+  it('holds a banner that arrives during a press until the click ends', async () => {
+    let resolveBanner: (banner: Banner) => void = () => {}
+    vi.mocked(NotificationService.getBannerObjectById).mockReturnValue(new Promise((resolve) => {
+      resolveBanner = resolve
+    }))
+    renderUserProfile()
+    await waitFor(() => expect(NotificationService.getBannerObjectById).toHaveBeenCalled())
+
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerId: 1, button: 0 }))
+    })
+    await act(async () => {
+      resolveBanner({ id: 'eRACommonsOutage', active: true, message: 'eRA Commons is down', level: 'warning' })
+    })
+    expect(screen.queryByText('eRA Commons is down')).not.toBeInTheDocument()
+
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1, button: 0 }))
+      window.dispatchEvent(new Event('click'))
+    })
+    expect(await screen.findByText('eRA Commons is down')).toBeInTheDocument()
   })
 
   it('does not show an already-dismissed eRACommonsOutage banner', async () => {
